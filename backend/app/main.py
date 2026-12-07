@@ -1,8 +1,20 @@
 ﻿from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from typing import Optional
+from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.database import init_database, get_connection
+from app.tools import (
+    search_events,
+    get_event_details,
+    get_event_schedule,
+    check_event_clashes,
+    find_venue,
+    search_stalls,
+    get_registration_info,
+    search_faqs,
+    get_emergency_contacts,
+)
 
 
 @asynccontextmanager
@@ -14,7 +26,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title=f"{settings.app_name} API",
     description="Read-only Agentic AI backend for COLOURS 2027 (Aditya University)",
-    version="0.1.0",
+    version="0.2.0",
     lifespan=lifespan,
 )
 
@@ -29,11 +41,7 @@ app.add_middleware(
 
 @app.get("/health")
 def health_check():
-    return {
-        "status": "ok",
-        "service": settings.app_name,
-        "mode": "read-only",
-    }
+    return {"status": "ok", "service": settings.app_name, "mode": "read-only"}
 
 
 @app.get("/api/database-summary")
@@ -47,3 +55,59 @@ def database_summary():
         "confirmed_record_counts": counts,
         "last_sync": dict(last_sync) if last_sync else None,
     }
+
+
+@app.get("/api/emergency-contacts")
+def api_emergency_contacts():
+    return get_emergency_contacts()
+
+
+@app.get("/api/tools/events")
+def api_search_events(
+    query: Optional[str] = Query(default=None),
+    category: Optional[str] = Query(default=None),
+    festival_date: Optional[str] = Query(default=None),
+):
+    return search_events(query=query, category=category, festival_date=festival_date)
+
+
+@app.get("/api/tools/events/{event_name}")
+def api_event_details(event_name: str):
+    return get_event_details(event_name)
+
+
+@app.get("/api/tools/schedule")
+def api_event_schedule(
+    event_name: Optional[str] = Query(default=None),
+    festival_date: Optional[str] = Query(default=None),
+    venue_name: Optional[str] = Query(default=None),
+):
+    return get_event_schedule(event_name=event_name, festival_date=festival_date, venue_name=venue_name)
+
+
+@app.get("/api/tools/clash-check")
+def api_clash_check(event_a: str = Query(...), event_b: str = Query(...)):
+    return check_event_clashes(event_a=event_a, event_b=event_b)
+
+
+@app.get("/api/tools/venues")
+def api_find_venue(query: str = Query(...)):
+    return find_venue(query=query)
+
+
+@app.get("/api/tools/stalls")
+def api_search_stalls(
+    query: Optional[str] = Query(default=None),
+    category: Optional[str] = Query(default=None),
+):
+    return search_stalls(query=query, category=category)
+
+
+@app.get("/api/tools/registration")
+def api_registration_info(event_name: str = Query(...)):
+    return get_registration_info(event_name=event_name)
+
+
+@app.get("/api/tools/faqs")
+def api_search_faqs(query: str = Query(...)):
+    return search_faqs(query=query)

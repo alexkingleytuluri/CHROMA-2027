@@ -1,5 +1,5 @@
 ﻿from pathlib import Path
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 BACKEND_DIR = ROOT_DIR / "backend"
@@ -15,9 +15,10 @@ class Settings(BaseSettings):
     faculty_diagnostics_pin: str = "dean2027"
     sync_interval_seconds: int = 60
 
-    class Config:
-        env_file = str(BACKEND_DIR / ".env")
-        extra = "ignore"
+    model_config = SettingsConfigDict(
+        env_file=str(BACKEND_DIR / ".env"),
+        extra="ignore",
+    )
 
 
 settings = Settings()
