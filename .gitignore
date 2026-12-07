@@ -1,0 +1,32 @@
+﻿# Python virtual environments & cache
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.class
+.pytest_cache/
+
+# Environment variables & Google credentials (NEVER COMMIT)
+.env
+.env.*
+!.env.example
+backend/credentials/
+*service_account*.json
+*credentials*.json
+
+# Local databases & vector stores
+*.db
+*.sqlite
+*.sqlite3
+chroma_data/
+backend/chroma_data/
+
+# Node / React / Vite
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+.vscode/
