@@ -1,0 +1,5 @@
+﻿venue_id,venue_name,campus_zone,landmark,map_url,status,last_updated,source,updated_by
+VEN-01,Main Open-Air Auditorium,Central Cultural Zone,[SAMPLE DEMO DATA] Directly opposite the Main Administrative Arch.,https://maps.google.com/?q=Aditya+University+Surampalem,Confirmed,2026-12-07 10:00,[SAMPLE DEMO DATA] Campus Map,Demo Organizer
+VEN-02,University Athletics Track & Ground,North Sports Complex,[SAMPLE DEMO DATA] Behind Mechanical Engineering Block near Gate 2.,https://maps.google.com/?q=Aditya+University+Surampalem,Confirmed,2026-12-07 10:00,[SAMPLE DEMO DATA] Campus Map,Demo Organizer
+VEN-03,Bill Gates Bhavan Seminar Hall,Academic Block A,[SAMPLE DEMO DATA] Ground Floor East Wing next to Central Library.,https://maps.google.com/?q=Aditya+University+Surampalem,Confirmed,2026-12-07 10:00,[SAMPLE DEMO DATA] Campus Map,Demo Organizer
+VEN-04,Central Fete Avenue,Fete & Bazaar Zone,[SAMPLE DEMO DATA] Main walkway between Administrative Arch and Food Court.,https://maps.google.com/?q=Aditya+University+Surampalem,Confirmed,2026-12-07 10:00,[SAMPLE DEMO DATA] Campus Map,Demo Organizer

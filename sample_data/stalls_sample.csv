@@ -1,0 +1,5 @@
+﻿stall_id,stall_number,stall_name,category,listed_items,campus_zone,landmark,status,last_updated,source,updated_by
+STL-01,Stall 1,Godavari Food Corner,Food,[SAMPLE DEMO DATA] Chicken Biryani; Veg Pulao; Mirchi Bajji; Water Bottles,Central Fete Avenue,Near Main Arch Entrance,Confirmed,2026-12-07 10:00,[SAMPLE DEMO DATA] Stall Allotment,Demo Organizer
+STL-02,Stall 25,Chill & Sip Beverages,Beverages,[SAMPLE DEMO DATA] Cold Coffee; Fresh Lime Soda; Badam Milk; Fruit Juices,North Sports Complex,Outside Athletics Ground Gate 2,Confirmed,2026-12-07 10:00,[SAMPLE DEMO DATA] Stall Allotment,Demo Organizer
+STL-03,Stall 42,Andhra Tiffins & Snacks,Food,[SAMPLE DEMO DATA] Punugulu; Pesarattu; Samosa; Masala Tea,Academic Block A Courtyard,Next to Bill Gates Bhavan,Confirmed,2026-12-07 10:00,[SAMPLE DEMO DATA] Stall Allotment,Demo Organizer
+STL-04,Stall 67,Pixel Gaming & VR Booth,Entertainment,[SAMPLE DEMO DATA] Console FIFA; VR Cricket; Ring Toss,Central Fete Avenue,Opposite Main Auditorium Lawn,Confirmed,2026-12-07 10:00,[SAMPLE DEMO DATA] Stall Allotment,Demo Organizer

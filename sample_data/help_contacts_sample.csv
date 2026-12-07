@@ -1,0 +1,5 @@
+﻿contact_id,service_name,location,contact_details,availability,status,last_updated,source,updated_by
+HLP-01,Medical & First Aid Station,[SAMPLE DEMO DATA] Medical Tent beside Main Auditorium and Sports Ground,[SAMPLE DEMO DATA] Campus Medical Desk (Verify official number before launch),24x7 during Jan 7-9,Confirmed,2026-12-07 10:00,[SAMPLE DEMO DATA] Safety Plan,Demo Organizer
+HLP-02,Central Help Desk & Lost and Found,[SAMPLE DEMO DATA] Main Administrative Arch Information Booth,colours@adityauniversity.in,08:00 AM - 10:00 PM,Confirmed,2026-12-07 10:00,[SAMPLE DEMO DATA] Support Directory,Demo Organizer
+HLP-03,Campus Security Office,[SAMPLE DEMO DATA] Main Gate Security Control Room ADB Road,[SAMPLE DEMO DATA] Main Gate Security Desk,24x7,Confirmed,2026-12-07 10:00,[SAMPLE DEMO DATA] Safety Plan,Demo Organizer
+HLP-04,Women's Help Desk,[SAMPLE DEMO DATA] Ground Floor Administrative Block,[SAMPLE DEMO DATA] Approved Women's Cell Desk,08:00 AM - 10:00 PM,Confirmed,2026-12-07 10:00,[SAMPLE DEMO DATA] Safety Plan,Demo Organizer
