@@ -299,17 +299,16 @@ def search_stalls(query: Optional[str] = None, category: Optional[str] = None) -
                     "note": "Static organizer-provided stall directory (no live inventory or stock tracking).",
                 }
 
-        generic_terms = {"all", "stalls", "show stalls", "find stalls"}
-        if q not in generic_terms:
-            like_q = f"%{q}%"
-            sql += """
-                AND (lower(stall_number) = ?
-                     OR lower(stall_name) LIKE ?
-                     OR lower(category) LIKE ?
-                     OR lower(listed_items) LIKE ?
-                     OR lower(campus_zone) LIKE ?)
-            """
-            params.extend([q, like_q, like_q, like_q, like_q])
+        stop_words = {"which", "stalls", "stall", "have", "sell", "find", "where", "is", "the", "for", "what", "can", "i", "get", "at", "items", "show", "all", "are", "there"}
+        keywords = [w for w in re.findall(r"\w+", q) if len(w) > 1 and w not in stop_words]
+        if keywords:
+            clauses = " OR ".join(
+                ["lower(stall_number) = ? OR lower(stall_name) LIKE ? OR lower(category) LIKE ? OR lower(listed_items) LIKE ? OR lower(campus_zone) LIKE ?" for _ in keywords]
+            )
+            for kw in keywords:
+                lk = f"%{kw}%"
+                params.extend([kw, lk, lk, lk, lk])
+            sql += f" AND ({clauses})"
 
     sql += " ORDER BY stall_id ASC"
     rows = [dict(r) for r in conn.execute(sql, params).fetchall()]

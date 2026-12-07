@@ -5,3 +5,8 @@ pydantic-settings==2.7.1
 python-dotenv==1.0.1
 pytest==8.3.4
 httpx==0.28.1
+langgraph>=0.2.50
+langchain-core>=0.3.25
+langchain-groq>=0.2.1
+chromadb>=0.5.20
+pypdf>=5.1.0

@@ -2,8 +2,12 @@
 from typing import Optional
 from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
+
+from app.agent import run_chroma_agent
 from app.config import settings
 from app.database import init_database, get_connection
+from app.models import ChatRequest, ChatResponse
+from app.rag import rebuild_rag_index
 from app.tools import (
     search_events,
     get_event_details,
@@ -20,19 +24,20 @@ from app.tools import (
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_database()
+    rebuild_rag_index()
     yield
 
 
 app = FastAPI(
     title=f"{settings.app_name} API",
     description="Read-only Agentic AI backend for COLOURS 2027 (Aditya University)",
-    version="0.2.0",
+    version="0.3.0",
     lifespan=lifespan,
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=["http://localhost:5173", "[http://127.0.0.1:5173](http://127.0.0.1:5173)"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -55,6 +60,14 @@ def database_summary():
         "confirmed_record_counts": counts,
         "last_sync": dict(last_sync) if last_sync else None,
     }
+
+
+@app.post("/api/chat", response_model=ChatResponse)
+def chat_endpoint(payload: ChatRequest):
+    return run_chroma_agent(
+        user_message=payload.message,
+        simulate_llm_failure=payload.simulate_llm_failure,
+    )
 
 
 @app.get("/api/emergency-contacts")
