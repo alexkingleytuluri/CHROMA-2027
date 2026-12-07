@@ -24,13 +24,13 @@ const QUICK_REPLIES = [
   { label: 'FAQs', prompt: 'What are the rules for this event?', icon: HelpCircle },
 ];
 
-export default function ChatWidget({ simulateOutage, onOpenEmergency }) {
+export default function ChatWidget({ simulateOutage, onOpenEmergency, onNewTrace }) {
   const [messages, setMessages] = useState([
     {
       id: 'welcome',
       role: 'assistant',
       answer:
-        "Hello! I'm **CHROMA 2027**, your intelligent digital companion for **COLOURS 2027** (January 7–9, 2027 at Aditya University).\n\nI provide read-only, verified information on events, schedules, campus venues, food/activity stalls, and official registration links. Tap a quick action below or ask a question!",
+        "Hello! I'm CHROMA 2027, your intelligent digital companion for COLOURS 2027 (January 7–9, 2027 at Aditya University).\n\nI provide read-only, verified information on events, schedules, campus venues, food/activity stalls, and official registration links. Tap a quick action below or ask a question!",
       card_type: 'none',
       cards: [],
       sources: [],
@@ -66,6 +66,13 @@ export default function ChatWidget({ simulateOutage, onOpenEmergency }) {
       ...response,
     };
     setMessages((prev) => [...prev, botMsg]);
+    if (onNewTrace && response.trace) {
+      onNewTrace({
+        query: trimmed,
+        latency_ms: response.latency_ms,
+        trace: response.trace,
+      });
+    }
     setLoading(false);
   };
 

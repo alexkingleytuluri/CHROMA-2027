@@ -1,10 +1,11 @@
-﻿import re
+import re
 import time
 from datetime import datetime
 from typing import Any, TypedDict
 
 from langgraph.graph import StateGraph, END
 
+from app.cache import query_cache
 from app.database import get_connection
 from app.llm_provider import get_llm_provider
 from app.models import ChatResponse
@@ -47,63 +48,52 @@ def _get_confirmed_event_names() -> list[str]:
 
 
 def _deterministic_intent_parser(message: str, known_events: list[str]) -> tuple[str, dict[str, Any]]:
-    """Reliable rule-based parser used when Groq key is absent or API is unreachable."""
     msg = re.sub(r"\bcolors\b", "colours", message.strip(), flags=re.IGNORECASE)
     low = msg.lower()
 
-    # Extract category if mentioned
     category = None
     for cat in ["Culturals", "Sports", "Creo", "Fete", "Food", "Beverages", "Entertainment"]:
         if cat.lower() in low:
             category = cat
             break
 
-    # Extract festival date/day if mentioned
     festival_date = None
     for d_token in ["january 7", "jan 7", "day 1", "2027-01-07", "january 8", "jan 8", "day 2", "2027-01-08", "january 9", "jan 9", "day 3", "2027-01-09"]:
         if d_token in low:
             festival_date = d_token
             break
 
-    # Match confirmed event names present in user query
     matched_events = []
     for ev in known_events:
         ev_tokens = [w for w in ev.lower().split() if len(w) > 3 and w not in {"group", "light", "vocal"}]
         if ev.lower() in low or any(tok in low for tok in ev_tokens):
             matched_events.append(ev)
 
-    # 1. Emergency / Help Desk
     if any(k in low for k in ["emergency", "first aid", "medical", "security", "lost", "women", "help desk"]):
         return "emergency_help", {}
 
-    # 2. Multi-event clash check
     if any(k in low for k in ["overlap", "clash", "same time", "both", "can i participate in"]):
         ev_a = matched_events[0] if len(matched_events) >= 1 else "Spot Photography"
         ev_b = matched_events[1] if len(matched_events) >= 2 else "200m Running"
         return "check_clashes", {"event_a": ev_a, "event_b": ev_b}
 
-    # 3. Registration guidance
     if any(k in low for k in ["register", "registration", "fee", "deadline", "how do i join", "link"]):
         target_ev = matched_events[0] if matched_events else msg
         return "registration_info", {"event_name": target_ev}
 
-    # 4. Venue finder
     if any(k in low for k in ["where", "venue", "location", "auditorium", "ground", "landmark", "map"]):
         target_q = matched_events[0] if matched_events else msg
         return "find_venue", {"query": target_q}
 
-    # 5. Stall finder
     if any(k in low for k in ["stall", "food", "biryani", "beverage", "coffee", "snack", "gaming", "vr"]):
         return "search_stalls", {"query": msg, "category": category if category in {"Food", "Beverages", "Entertainment"} else None}
 
-    # 6. Schedule query
     if any(k in low for k in ["schedule", "timing", "when", "january", "jan ", "day 1", "day 2", "day 3"]):
         return "get_event_schedule", {
             "event_name": matched_events[0] if matched_events else None,
             "festival_date": festival_date,
         }
 
-    # 7. Event details vs Event discovery
     if any(k in low for k in ["eligibility", "team size", "objective", "details about"]):
         target_ev = matched_events[0] if matched_events else msg
         return "get_event_details", {"event_name": target_ev}
@@ -115,7 +105,6 @@ def _deterministic_intent_parser(message: str, known_events: list[str]) -> tuple
             "festival_date": festival_date,
         }
 
-    # 8. FAQs & Rulebook RAG
     return "search_faqs", {"query": msg}
 
 
@@ -124,7 +113,6 @@ def node_route_intent(state: AgentState) -> AgentState:
     msg = state["user_message"]
     known_events = _get_confirmed_event_names()
 
-    # Deterministic check first for safety-critical emergency queries
     if any(k in msg.lower() for k in ["emergency", "first aid", "medical", "security", "lost", "women", "help desk"]):
         traces.append("Safety Bypass: Emergency/Help Desk keyword matched -> Deterministic verified contact lookup.")
         return {**state, "intent": "emergency_help", "params": {}, "trace": traces}
@@ -203,7 +191,6 @@ def node_execute_tool(state: AgentState) -> AgentState:
         traces.append(f"Tool Executed: search_events() -> {out['count']} event(s).")
         return {**state, "tool_used": "search_events()", "retrieval_source": "SQLite (events)", "tool_output": out, "card_type": "event", "trace": traces}
 
-    # Default: Hybrid FAQ SQL + ChromaDB RAG
     sql_faq = search_faqs(msg)
     rag_res = search_rag_documents(msg, top_k=3)
     combined = {
@@ -220,7 +207,6 @@ def node_validate_and_respond(state: AgentState) -> AgentState:
     out = state["tool_output"]
     traces = list(state.get("trace", []))
 
-    # 1. Anti-Hallucination Check: Missing or Unconfirmed Information
     is_missing = False
     if intent == "check_clashes" and out.get("status") == "incomplete_data":
         is_missing = True
@@ -233,7 +219,7 @@ def node_validate_and_respond(state: AgentState) -> AgentState:
         traces.append("Anti-Hallucination Guardrail: No verified record found -> Refusing to guess.")
         safe_msg = out.get("message") or (
             "Verified information for this request is not currently available in the confirmed COLOURS 2027 dataset. "
-            "To avoid sharing unconfirmed details, please check [https://colours.adityauniversity.in/](https://colours.adityauniversity.in/) or contact the Central Help Desk."
+            "To avoid sharing unconfirmed details, please check https://colours.adityauniversity.in/ or contact the Central Help Desk."
         )
         return {
             **state,
@@ -244,7 +230,6 @@ def node_validate_and_respond(state: AgentState) -> AgentState:
             "trace": traces,
         }
 
-    # 2. Build Verified Cards & Grounded Summary Text
     cards: list[dict[str, Any]] = []
     sources: list[str] = []
     summary_lines: list[str] = []
@@ -301,7 +286,7 @@ def node_validate_and_respond(state: AgentState) -> AgentState:
             sched_txt = f" | {e['festival_day']} ({e['event_date']}) {e['start_time']}-{e['end_time']}" if e.get("event_date") else ""
             summary_lines.append(f"- {e['event_name']} [{e['category']}]{sched_txt}: {e['description']} (Team size: {e['team_size']})")
 
-    else:  # search_faqs + RAG
+    else:
         rag_hits = out.get("rag_results", [])
         sql_hits = out.get("sql_results", [])
         for r in rag_hits:
@@ -317,7 +302,6 @@ def node_validate_and_respond(state: AgentState) -> AgentState:
 
     grounded_text = "\n".join(summary_lines)
 
-    # 3. Optional Groq LLM Conversational Polish (strictly grounded)
     llm = get_llm_provider()
     if llm.is_configured and not state.get("simulate_llm_failure") and intent != "emergency_help":
         polished = llm.polish_grounded_answer(state["user_message"], grounded_text)
@@ -357,13 +341,12 @@ CHROMA_GRAPH = _build_graph()
 def run_chroma_agent(user_message: str, simulate_llm_failure: bool = False) -> ChatResponse:
     t0 = time.perf_counter()
 
-    # Demonstration 10: Simulated or actual AI service failure -> Static fallback cards
     if simulate_llm_failure:
         latency = round((time.perf_counter() - t0) * 1000, 2)
         static_cards = [
-            {"title": "Official COLOURS 2027 Website", "detail": "View schedules, rules, and official registrations.", "url": "[https://colours.adityauniversity.in/](https://colours.adityauniversity.in/)"},
-            {"title": "Central Help Desk & Lost & Found", "detail": "[SAMPLE DEMO DATA] Main Administrative Arch Information Booth (colours@adityauniversity.in)", "url": "[https://colours.adityauniversity.in/](https://colours.adityauniversity.in/)"},
-            {"title": "Medical & Security Support", "detail": "[SAMPLE DEMO DATA] Medical Tent beside Main Auditorium & Main Gate Security Control Room (24x7)", "url": "[https://colours.adityauniversity.in/](https://colours.adityauniversity.in/)"},
+            {"title": "Official COLOURS 2027 Website", "detail": "View schedules, rules, and official registrations.", "url": "https://colours.adityauniversity.in/"},
+            {"title": "Central Help Desk & Lost & Found", "detail": "[SAMPLE DEMO DATA] Main Administrative Arch Information Booth (colours@adityauniversity.in)", "url": "https://colours.adityauniversity.in/"},
+            {"title": "Medical & Security Support", "detail": "[SAMPLE DEMO DATA] Medical Tent beside Main Auditorium & Main Gate Security Control Room (24x7)", "url": "https://colours.adityauniversity.in/"},
         ]
         _log_query(user_message, "static_fallback", "static_fallback_cards", "Static Fallback", "Fallback", latency, 0)
         return ChatResponse(
@@ -379,6 +362,19 @@ def run_chroma_agent(user_message: str, simulate_llm_failure: bool = False) -> C
             latency_ms=latency,
             trace=["Resilience Guardrail: AI provider failure simulated -> Served static fallback cards."],
         )
+
+    # Check in-memory response cache first
+    cached_resp = query_cache.get(user_message)
+    if cached_resp is not None:
+        latency = round((time.perf_counter() - t0) * 1000, 2)
+        cached_copy = cached_resp.model_copy(
+            update={
+                "latency_ms": latency,
+                "trace": ["Cache Hit: Served verified response from cache (<2ms, zero LLM calls)."] + cached_resp.trace,
+            }
+        )
+        _log_query(user_message, cached_copy.intent, cached_copy.tool_used, cached_copy.retrieval_source, "Answered", latency, 1)
+        return cached_copy
 
     initial: AgentState = {
         "user_message": user_message,
@@ -400,17 +396,7 @@ def run_chroma_agent(user_message: str, simulate_llm_failure: bool = False) -> C
     latency = round((time.perf_counter() - t0) * 1000, 2)
     status = "Answered" if final["is_verified_answer"] else "Unanswered"
 
-    _log_query(
-        user_message,
-        final["intent"],
-        final["tool_used"],
-        final["retrieval_source"],
-        status,
-        latency,
-        0,
-    )
-
-    return ChatResponse(
+    resp = ChatResponse(
         answer=final["answer"],
         intent=final["intent"],
         tool_used=final["tool_used"],
@@ -423,6 +409,12 @@ def run_chroma_agent(user_message: str, simulate_llm_failure: bool = False) -> C
         latency_ms=latency,
         trace=final["trace"],
     )
+
+    if final["is_verified_answer"]:
+        query_cache.set(user_message, resp)
+
+    _log_query(user_message, resp.intent, resp.tool_used, resp.retrieval_source, status, latency, 0)
+    return resp
 
 
 def _log_query(query_text: str, intent: str, tool_used: str, retrieval_source: str, status: str, latency_ms: float, cache_hit: int) -> None:

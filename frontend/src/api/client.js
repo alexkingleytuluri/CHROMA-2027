@@ -77,3 +77,31 @@ export async function sendChatMessage(message, simulateLlmFailure = false) {
     };
   }
 }
+
+export async function verifyFacultyPin(pin) {
+  const res = await fetch(`${API_BASE}/api/faculty/verify-pin`, {
+    method: 'POST',
+    headers: { 'X-Faculty-Pin': pin },
+  });
+  return res.ok;
+}
+
+export async function fetchFacultyAnalytics(pin) {
+  const res = await fetch(`${API_BASE}/api/faculty/analytics`, {
+    headers: { 'X-Faculty-Pin': pin },
+  });
+  if (!res.ok) throw new Error('Unauthorized');
+  return await res.json();
+}
+
+export async function triggerFacultySheetSync(pin, payload) {
+  const res = await fetch(`${API_BASE}/api/faculty/sync-now`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Faculty-Pin': pin,
+    },
+    body: JSON.stringify(payload),
+  });
+  return await res.json();
+}

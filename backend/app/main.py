@@ -1,13 +1,24 @@
-﻿from contextlib import asynccontextmanager
+import asyncio
+import time
+from contextlib import asynccontextmanager
 from typing import Optional
-from fastapi import FastAPI, Query
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 
 from app.agent import run_chroma_agent
+from app.cache import query_cache
 from app.config import settings
 from app.database import init_database, get_connection
 from app.models import ChatRequest, ChatResponse
 from app.rag import rebuild_rag_index
+from app.sheets_sync import (
+    SYNC_STATE,
+    periodic_sync_worker,
+    sync_csv_text_to_table,
+    sync_from_google_sheet_url,
+)
 from app.tools import (
     search_events,
     get_event_details,
@@ -20,33 +31,54 @@ from app.tools import (
     get_emergency_contacts,
 )
 
+APP_START_TIME = time.time()
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_database()
     rebuild_rag_index()
+    sync_task = asyncio.create_task(periodic_sync_worker())
     yield
+    sync_task.cancel()
 
 
 app = FastAPI(
     title=f"{settings.app_name} API",
     description="Read-only Agentic AI backend for COLOURS 2027 (Aditya University)",
-    version="0.3.0",
+    version="0.4.0",
     lifespan=lifespan,
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "[http://127.0.0.1:5173](http://127.0.0.1:5173)"],
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 
+def verify_faculty_pin(x_faculty_pin: Optional[str] = Header(default=None)) -> str:
+    if not x_faculty_pin or x_faculty_pin.strip() != settings.faculty_diagnostics_pin:
+        raise HTTPException(status_code=401, detail="Unauthorized: Invalid Faculty/Dean Diagnostics PIN.")
+    return x_faculty_pin
+
+
+class SheetSyncRequest(BaseModel):
+    csv_url: str = ""
+    target_table: str = "events"
+    demo_csv_payload: str = ""
+
+
 @app.get("/health")
 def health_check():
-    return {"status": "ok", "service": settings.app_name, "mode": "read-only"}
+    return {
+        "status": "ok",
+        "service": settings.app_name,
+        "mode": "read-only",
+        "uptime_seconds": round(time.time() - APP_START_TIME, 1),
+    }
 
 
 @app.get("/api/database-summary")
@@ -124,3 +156,69 @@ def api_registration_info(event_name: str = Query(...)):
 @app.get("/api/tools/faqs")
 def api_search_faqs(query: str = Query(...)):
     return search_faqs(query=query)
+
+
+# ---------------------------------------------------------
+# AUTHENTICATED FACULTY & DEAN DIAGNOSTICS ENDPOINTS
+# ---------------------------------------------------------
+@app.post("/api/faculty/verify-pin")
+def faculty_verify_pin(_: str = Depends(verify_faculty_pin)):
+    return {"authenticated": True, "role": "Authorized Faculty / Dean Diagnostics"}
+
+
+@app.get("/api/faculty/analytics")
+def faculty_analytics(_: str = Depends(verify_faculty_pin)):
+    conn = get_connection()
+    total_queries = conn.execute("SELECT COUNT(*) FROM query_logs").fetchone()[0]
+    answered_queries = conn.execute("SELECT COUNT(*) FROM query_logs WHERE status = 'Answered'").fetchone()[0]
+    unanswered_queries = conn.execute("SELECT COUNT(*) FROM query_logs WHERE status = 'Unanswered'").fetchone()[0]
+    cache_hits = conn.execute("SELECT COALESCE(SUM(cache_hit), 0) FROM query_logs").fetchone()[0]
+    avg_latency = conn.execute("SELECT COALESCE(AVG(latency_ms), 0) FROM query_logs").fetchone()[0]
+
+    intent_rows = conn.execute(
+        "SELECT detected_intent AS intent, COUNT(*) AS count FROM query_logs GROUP BY detected_intent ORDER BY count DESC"
+    ).fetchall()
+
+    unanswered_rows = conn.execute(
+        "SELECT timestamp, query_text, detected_intent FROM query_logs WHERE status = 'Unanswered' ORDER BY id DESC LIMIT 15"
+    ).fetchall()
+
+    sync_rows = conn.execute(
+        "SELECT * FROM sync_logs ORDER BY id DESC LIMIT 10"
+    ).fetchall()
+    conn.close()
+
+    return {
+        "privacy_notice": "Anonymous aggregated counts only. Zero student PII stored.",
+        "metrics": {
+            "total_queries": total_queries,
+            "answered_queries": answered_queries,
+            "unanswered_queries": unanswered_queries,
+            "cache_hit_rate_pct": round((cache_hits / total_queries) * 100, 1) if total_queries else 0.0,
+            "avg_latency_ms": round(float(avg_latency), 1),
+            "active_cache_entries": query_cache.size(),
+        },
+        "intent_breakdown": [dict(r) for r in intent_rows],
+        "unanswered_questions": [dict(r) for r in unanswered_rows],
+        "sync_state": SYNC_STATE,
+        "sync_logs": [dict(r) for r in sync_rows],
+    }
+
+
+@app.post("/api/faculty/sync-now")
+async def faculty_sync_now(payload: SheetSyncRequest, _: str = Depends(verify_faculty_pin)):
+    if payload.demo_csv_payload.strip():
+        try:
+            res = sync_csv_text_to_table(
+                payload.demo_csv_payload,
+                payload.target_table,
+                f"Faculty Sheet Update ({payload.target_table})",
+            )
+            return res
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    if payload.csv_url.strip():
+        return await sync_from_google_sheet_url(payload.csv_url, payload.target_table)
+
+    return {"ok": False, "error": "Provide a published Google Sheet CSV URL or use the 1-click Faculty Sheet Demo Update."}

@@ -1,14 +1,24 @@
 import React, { useState } from 'react';
-import { CalendarDays, MapPin, ShieldCheck, WifiOff, ExternalLink } from 'lucide-react';
+import { CalendarDays, MapPin, ShieldCheck, WifiOff, ExternalLink, Lock } from 'lucide-react';
 import EmergencyBar from './components/EmergencyBar';
 import ChatWidget from './components/ChatWidget';
+import FacultyPanel from './components/FacultyPanel';
 
 export default function App() {
   const [simulateOutage, setSimulateOutage] = useState(false);
   const [forceEmergencyOpen, setForceEmergencyOpen] = useState(false);
+  const [facultyOpen, setFacultyOpen] = useState(false);
+  const [sessionTraces, setSessionTraces] = useState([]);
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
+      {/* Authenticated Faculty & Dean Diagnostics Drawer */}
+      <FacultyPanel
+        isOpen={facultyOpen}
+        onClose={() => setFacultyOpen(false)}
+        sessionTraces={sessionTraces}
+      />
+
       {/* Always-accessible Emergency & Help Desk bar (independent of AI chat) */}
       <EmergencyBar forceOpen={forceEmergencyOpen} />
 
@@ -36,7 +46,17 @@ export default function App() {
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setFacultyOpen((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-800 border border-slate-300 hover:bg-slate-200 transition"
+              title="Authenticated Faculty & Dean Diagnostics"
+            >
+              <Lock className="w-3.5 h-3.5 text-indigo-600" />
+              <span>Faculty & Dean</span>
+            </button>
+
             <button
               type="button"
               onClick={() => setSimulateOutage((prev) => !prev)}
@@ -81,6 +101,7 @@ export default function App() {
         <ChatWidget
           simulateOutage={simulateOutage}
           onOpenEmergency={() => setForceEmergencyOpen(true)}
+          onNewTrace={(t) => setSessionTraces((prev) => [...prev, t])}
         />
       </main>
 
