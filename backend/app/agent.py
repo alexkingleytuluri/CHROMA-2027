@@ -65,28 +65,32 @@ def _deterministic_intent_parser(message: str, known_events: list[str]) -> tuple
 
     matched_events = []
     for ev in known_events:
-        ev_tokens = [w for w in ev.lower().split() if len(w) > 3 and w not in {"group", "light", "vocal"}]
-        if ev.lower() in low or any(tok in low for tok in ev_tokens):
-            matched_events.append(ev)
+        base_ev = ev.split("(")[0].strip().lower()
+        if ev.lower() in low or (len(base_ev) > 3 and base_ev in low):
+            if ev not in matched_events:
+                matched_events.append(ev)
 
-    if any(k in low for k in ["emergency", "first aid", "medical", "security", "lost", "women", "help desk"]):
+    if any(k in low for k in ["emergency", "first aid", "medical", "security", "lost", "women", "help desk", "coordinator", "phone", "contact"]):
         return "emergency_help", {}
 
     if any(k in low for k in ["overlap", "clash", "same time", "both", "can i participate in"]):
         ev_a = matched_events[0] if len(matched_events) >= 1 else "Spot Photography"
-        ev_b = matched_events[1] if len(matched_events) >= 2 else "200m Running"
+        ev_b = matched_events[1] if len(matched_events) >= 2 else "Running"
         return "check_clashes", {"event_a": ev_a, "event_b": ev_b}
 
-    if any(k in low for k in ["register", "registration", "fee", "deadline", "how do i join", "link"]):
+    if any(k in low for k in ["register", "registration", "fee", "fees", "cost", "price", "deadline", "how do i join", "link"]):
         target_ev = matched_events[0] if matched_events else msg
         return "registration_info", {"event_name": target_ev}
 
-    if any(k in low for k in ["where", "venue", "location", "auditorium", "ground", "landmark", "map"]):
+    if any(k in low for k in ["where", "venue", "location", "auditorium", "ground", "bhavan", "room", "landmark", "map"]):
         target_q = matched_events[0] if matched_events else msg
         return "find_venue", {"query": target_q}
 
-    if any(k in low for k in ["stall", "food", "biryani", "beverage", "coffee", "snack", "gaming", "vr"]):
-        return "search_stalls", {"query": msg, "category": category if category in {"Food", "Beverages", "Entertainment"} else None}
+    if any(k in low for k in ["stall", "food", "biryani", "beverage", "coffee", "snack", "gaming", "vr", "fete"]):
+        return "search_stalls", {
+            "query": None if category in {"Food", "Beverages", "Entertainment", "Fete"} else msg,
+            "category": category if category in {"Food", "Beverages", "Entertainment"} else None,
+        }
 
     if any(k in low for k in ["schedule", "timing", "when", "january", "jan ", "day 1", "day 2", "day 3"]):
         return "get_event_schedule", {
@@ -98,10 +102,10 @@ def _deterministic_intent_parser(message: str, known_events: list[str]) -> tuple
         target_ev = matched_events[0] if matched_events else msg
         return "get_event_details", {"event_name": target_ev}
 
-    if any(k in low for k in ["event", "events", "sport", "cultural", "creo", "fete", "competition"]):
+    if matched_events or any(k in low for k in ["event", "events", "sport", "cultural", "creo", "competition", "dance", "singing", "kabaddi", "chess"]):
         return "search_events", {
             "query": None if (category or festival_date) else msg,
-            "category": category if category in {"Culturals", "Sports", "Creo", "Fete"} else None,
+            "category": category if category in {"Culturals", "Sports", "Creo"} else None,
             "festival_date": festival_date,
         }
 
@@ -113,8 +117,8 @@ def node_route_intent(state: AgentState) -> AgentState:
     msg = state["user_message"]
     known_events = _get_confirmed_event_names()
 
-    if any(k in msg.lower() for k in ["emergency", "first aid", "medical", "security", "lost", "women", "help desk"]):
-        traces.append("Safety Bypass: Emergency/Help Desk keyword matched -> Deterministic verified contact lookup.")
+    if any(k in msg.lower() for k in ["emergency", "first aid", "medical", "security", "lost", "help desk", "coordinator"]):
+        traces.append("Safety & Coordinator Bypass: Matched verified contact/coordinator directory.")
         return {**state, "intent": "emergency_help", "params": {}, "trace": traces}
 
     llm = get_llm_provider()
@@ -143,7 +147,7 @@ def node_execute_tool(state: AgentState) -> AgentState:
 
     if intent == "check_clashes":
         ev_a = params.get("event_a") or "Spot Photography"
-        ev_b = params.get("event_b") or "200m Running"
+        ev_b = params.get("event_b") or "Running"
         out = check_event_clashes(ev_a, ev_b)
         traces.append(f"Tool Executed: check_event_clashes('{ev_a}', '{ev_b}') -> status={out['status']}, has_clash={out['has_clash']}.")
         return {**state, "tool_used": "check_event_clashes()", "retrieval_source": "SQLite (schedules + events)", "tool_output": out, "card_type": "clash", "trace": traces}
@@ -151,20 +155,20 @@ def node_execute_tool(state: AgentState) -> AgentState:
     if intent == "registration_info":
         ev_name = params.get("event_name") or params.get("query") or msg
         out = get_registration_info(ev_name)
-        traces.append(f"Tool Executed: get_registration_info('{ev_name}') -> found={out['found']}.")
+        traces.append(f"Tool Executed: get_registration_info('{ev_name}') -> found={out['found']} ({len(out.get('results', []))} record(s)).")
         return {**state, "tool_used": "get_registration_info()", "retrieval_source": "SQLite (registration + events)", "tool_output": out, "card_type": "registration", "trace": traces}
 
     if intent == "find_venue":
         q = params.get("query") or msg
         out = find_venue(q)
         traces.append(f"Tool Executed: find_venue('{q}') -> {out['count']} venue record(s).")
-        return {**state, "tool_used": "find_venue()", "retrieval_source": "SQLite (venues + schedules)", "tool_output": out, "card_type": "venue", "trace": traces}
+        return {**state, "tool_used": "find_venue()", "retrieval_source": "SQLite (venues + events)", "tool_output": out, "card_type": "venue", "trace": traces}
 
     if intent == "search_stalls":
-        q = params.get("query") or msg
+        q = params.get("query")
         cat = params.get("category")
         out = search_stalls(query=q, category=cat)
-        traces.append(f"Tool Executed: search_stalls(query='{q}', category={cat}) -> {out['count']} stall(s).")
+        traces.append(f"Tool Executed: search_stalls(query={q}, category={cat}) -> {out['count']} stall(s).")
         return {**state, "tool_used": "search_stalls()", "retrieval_source": "SQLite (stalls)", "tool_output": out, "card_type": "stall", "trace": traces}
 
     if intent == "get_event_schedule":
@@ -189,7 +193,7 @@ def node_execute_tool(state: AgentState) -> AgentState:
             festival_date=params.get("festival_date"),
         )
         traces.append(f"Tool Executed: search_events() -> {out['count']} event(s).")
-        return {**state, "tool_used": "search_events()", "retrieval_source": "SQLite (events)", "tool_output": out, "card_type": "event", "trace": traces}
+        return {**state, "tool_used": "search_events()", "retrieval_source": "SQLite (events + venues)", "tool_output": out, "card_type": "event", "trace": traces}
 
     sql_faq = search_faqs(msg)
     rag_res = search_rag_documents(msg, top_k=3)
@@ -219,13 +223,13 @@ def node_validate_and_respond(state: AgentState) -> AgentState:
         traces.append("Anti-Hallucination Guardrail: No verified record found -> Refusing to guess.")
         safe_msg = out.get("message") or (
             "Verified information for this request is not currently available in the confirmed COLOURS 2027 dataset. "
-            "To avoid sharing unconfirmed details, please check https://colours.adityauniversity.in/ or contact the Central Help Desk."
+            "To avoid sharing unconfirmed details, please check https://colours.adityauniversity.in/ or contact the Arena Faculty Coordinators."
         )
         return {
             **state,
             "answer": safe_msg,
             "cards": [],
-            "sources": ["Official Help Desk Fallback"],
+            "sources": ["Official Portal Fallback"],
             "is_verified_answer": False,
             "trace": traces,
         }
@@ -237,9 +241,9 @@ def node_validate_and_respond(state: AgentState) -> AgentState:
     if intent == "emergency_help":
         cards = out["results"]
         sources = list({c["source"] for c in cards})
-        summary_lines.append("Here are the verified Emergency & Help Desk contacts for COLOURS 2027:")
+        summary_lines.append("Here are the verified COLOURS 2027 Arena Faculty Coordinators and campus support contacts:")
         for c in cards:
-            summary_lines.append(f"- {c['service_name']}: {c['location']} ({c['contact_details']} | {c['availability']})")
+            summary_lines.append(f"- {c['service_name']}: {c['contact_details']} ({c['location']})")
 
     elif intent == "check_clashes":
         cards = [x for x in [out.get("event_a"), out.get("event_b")] if x]
@@ -247,44 +251,46 @@ def node_validate_and_respond(state: AgentState) -> AgentState:
         summary_lines.append(out["message"])
 
     elif intent == "registration_info":
-        rec = out["result"]
-        cards = [rec]
-        sources = [rec["source"]]
-        summary_lines.append(
-            f"Registration guidance for {rec['event_name']} ({rec['category']}): "
-            f"Eligibility: {rec['eligibility']} | Team Size: {rec['team_size']} | Fee: {rec['fee']} | Deadline: {rec['deadline']}. "
-            f"Official link: {rec['official_url']}. ({out['policy_notice']})"
-        )
+        cards = out.get("results") or [out["result"]]
+        sources = list({c["source"] for c in cards})
+        summary_lines.append(f"Official registration details ({len(cards)} matching event option(s)):")
+        for rec in cards:
+            summary_lines.append(
+                f"- {rec['event_name']} ({rec['category']}): Participation: {rec['team_size']} | Fee: {rec['fee']} | Venue: {rec.get('venue_name', 'Check portal')} | Register at: {rec['official_url']}"
+            )
+        summary_lines.append(f"({out['policy_notice']})")
 
     elif intent == "find_venue":
         cards = out["results"]
         sources = list({c["source"] for c in cards})
-        summary_lines.append("Verified campus venue details:")
+        summary_lines.append(f"Verified campus venue details ({len(cards)} match(es)):")
         for v in cards:
-            ev_label = f" (Hosts: {v['event_name']} on {v['festival_day']} {v['start_time']}-{v['end_time']})" if v.get("event_name") else ""
-            summary_lines.append(f"- {v['venue_name']} [{v['campus_zone']}]{ev_label}: {v['landmark']} | Map: {v['map_url']}")
+            ev_label = f" — Hosts: {v['event_name']} ({v.get('registration_fee', '')})" if v.get("event_name") else ""
+            summary_lines.append(f"- {v['venue_name']}{ev_label} | {v['landmark']}")
 
     elif intent == "search_stalls":
         cards = out["results"]
         sources = list({c["source"] for c in cards})
         summary_lines.append(f"Found {len(cards)} stall(s) in the static festival directory:")
         for s in cards:
-            summary_lines.append(f"- {s['stall_number']} ({s['stall_name']} - {s['category']}): {s['listed_items']} | Zone: {s['campus_zone']} ({s['landmark']})")
+            summary_lines.append(f"- {s['stall_number']} ({s['stall_name']} - {s['category']}): {s['listed_items']} | {s['landmark']}")
 
     elif intent == "get_event_schedule":
         cards = out["results"]
         sources = list({c["source"] for c in cards})
-        summary_lines.append("Confirmed festival schedule slots:")
+        summary_lines.append("Schedule slots:")
         for s in cards:
             summary_lines.append(f"- {s['event_name']} ({s['category']}): {s['festival_day']} ({s['event_date']}) {s['start_time']}-{s['end_time']} at {s['venue_name']}")
 
     elif intent in {"search_events", "get_event_details"}:
         cards = [out["result"]] if intent == "get_event_details" else out["results"]
         sources = list({c["source"] for c in cards})
-        summary_lines.append(f"Confirmed event information ({len(cards)} record(s)):")
+        summary_lines.append(f"Confirmed COLOURS 2027 events ({len(cards)} found):")
         for e in cards:
-            sched_txt = f" | {e['festival_day']} ({e['event_date']}) {e['start_time']}-{e['end_time']}" if e.get("event_date") else ""
-            summary_lines.append(f"- {e['event_name']} [{e['category']}]{sched_txt}: {e['description']} (Team size: {e['team_size']})")
+            v_txt = f" | Venue: {e['venue_name']}" if e.get("venue_name") else ""
+            summary_lines.append(
+                f"- {e['event_name']} [{e['category']}] — {e['team_size']} | Fee: {e.get('registration_fee', 'Check Portal')}{v_txt}"
+            )
 
     else:
         rag_hits = out.get("rag_results", [])
@@ -344,26 +350,24 @@ def run_chroma_agent(user_message: str, simulate_llm_failure: bool = False) -> C
     if simulate_llm_failure:
         latency = round((time.perf_counter() - t0) * 1000, 2)
         static_cards = [
-            {"title": "Official COLOURS 2027 Website", "detail": "View schedules, rules, and official registrations.", "url": "https://colours.adityauniversity.in/"},
-            {"title": "Central Help Desk & Lost & Found", "detail": "[SAMPLE DEMO DATA] Main Administrative Arch Information Booth (colours@adityauniversity.in)", "url": "https://colours.adityauniversity.in/"},
-            {"title": "Medical & Security Support", "detail": "[SAMPLE DEMO DATA] Medical Tent beside Main Auditorium & Main Gate Security Control Room (24x7)", "url": "https://colours.adityauniversity.in/"},
+            {"title": "Official COLOURS 2027 Website", "detail": "View all 32 events, room numbers, fees, and registrations.", "url": "https://colours.adityauniversity.in/"},
+            {"title": "Arena Faculty Coordinators", "detail": "Culturals: Dr. N Ram Babu (8473917384) | Sports: Dr. N Ravi (9912393905) | Creo: Dr. B Srinivas (9866732745) | Fete: Mr. J D Venkatesh (7036266661)", "url": "https://colours.adityauniversity.in/"},
         ]
         _log_query(user_message, "static_fallback", "static_fallback_cards", "Static Fallback", "Fallback", latency, 0)
         return ChatResponse(
-            answer="The AI assistant is temporarily unavailable. Please use the verified static festival resources below:",
+            answer="The AI assistant is temporarily unavailable. Please use the verified COLOURS 2027 resources below:",
             intent="static_fallback",
             tool_used="static_fallback_cards",
             retrieval_source="Static Fallback Registry",
             card_type="static_fallback",
             cards=static_cards,
-            sources=["Static Fallback Registry"],
+            sources=["colours.adityauniversity.in"],
             is_verified_answer=True,
             is_fallback=True,
             latency_ms=latency,
             trace=["Resilience Guardrail: AI provider failure simulated -> Served static fallback cards."],
         )
 
-    # Check in-memory response cache first
     cached_resp = query_cache.get(user_message)
     if cached_resp is not None:
         latency = round((time.perf_counter() - t0) * 1000, 2)

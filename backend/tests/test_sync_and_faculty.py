@@ -8,6 +8,8 @@ if str(BACKEND_ROOT) not in sys.path:
 
 from app.main import app
 from app.agent import run_chroma_agent
+from app.cache import query_cache
+from app.database import get_connection
 from app.sheets_sync import sync_csv_text_to_table
 
 client = TestClient(app)
@@ -26,23 +28,27 @@ def test_faculty_endpoint_requires_pin():
 
 
 def test_scenario_9_faculty_sheet_sync_and_cache_invalidation():
-    # Populate cache first
-    before = run_chroma_agent("What sports events are available?")
-    assert before.is_verified_answer is True
+    try:
+        before = run_chroma_agent("What sports events are available?")
+        assert before.is_verified_answer is True
 
-    # Simulate faculty adding a Confirmed event and a Pending draft in Google Sheets
-    csv_update = (
-        "event_id,event_name,category,description,objectives,rules,eligibility,participation_type,team_size,status,last_updated,source,updated_by\n"
-        "EVT-99,Inter-University Basketball Cup,Sports,[SAMPLE DEMO DATA] 5v5 knockout basketball tournament.,Promote team athletics.,FIBA rules apply.,College team with bonafide.,Team,5 to 10 members,Confirmed,2026-12-07 21:30,Google Sheet (Live Sync),Dr. N Ravi\n"
-        "EVT-100,Unapproved Secret Concert,Culturals,Should remain hidden.,Test,Test,Test,Individual,1,Pending,2026-12-07 21:30,Google Sheet (Live Sync),Draft\n"
-    )
-    res = sync_csv_text_to_table(csv_update, "events", "Google Sheet (events)")
-    assert res["ok"] is True
-    assert res["imported_count"] == 1
-    assert res["rejected_count"] == 1
-    assert res["invalidated_cache_entries"] >= 1
+        csv_update = (
+            "event_id,event_name,category,description,objectives,rules,eligibility,participation_type,team_size,status,last_updated,source,updated_by\n"
+            "EVT-99,Inter-University Basketball Cup,Sports,[SAMPLE DEMO DATA] 5v5 knockout basketball tournament.,Promote team athletics.,FIBA rules apply.,College team with bonafide.,Team,5 to 10 members,Confirmed,2026-12-07 21:30,Google Sheet (Live Sync),Dr. N Ravi\n"
+            "EVT-100,Unapproved Secret Concert,Culturals,Should remain hidden.,Test,Test,Test,Individual,1,Pending,2026-12-07 21:30,Google Sheet (Live Sync),Draft\n"
+        )
+        res = sync_csv_text_to_table(csv_update, "events", "Google Sheet (events)")
+        assert res["ok"] is True
+        assert res["imported_count"] == 1
+        assert res["rejected_count"] == 1
+        assert res["invalidated_cache_entries"] >= 1
 
-    # Query again: cache was invalidated, so new Confirmed event appears immediately!
-    after = run_chroma_agent("What sports events are available?")
-    assert "Inter-University Basketball Cup" in after.answer
-    assert "Unapproved Secret Concert" not in after.answer
+        after = run_chroma_agent("What sports events are available?")
+        assert "Inter-University Basketball Cup" in after.answer
+        assert "Unapproved Secret Concert" not in after.answer
+    finally:
+        conn = get_connection()
+        conn.execute("DELETE FROM events WHERE event_id = 'EVT-99'")
+        conn.commit()
+        conn.close()
+        query_cache.invalidate_all()

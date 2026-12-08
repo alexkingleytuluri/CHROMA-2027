@@ -31,13 +31,13 @@ export default function App() {
                 COLOURS 2027
               </span>
               <span className="text-[11px] font-semibold bg-amber-100 text-amber-900 border border-amber-200 px-2.5 py-0.5 rounded-full">
-                Prototype · Sample Demo Data
+                Prototype Â· Sample Demo Data
               </span>
             </div>
             <p className="text-xs text-slate-600 mt-0.5 flex flex-wrap items-center gap-3">
               <span className="inline-flex items-center gap-1">
                 <CalendarDays className="w-3.5 h-3.5 text-indigo-600" />
-                January 7–9, 2027
+                January 7â€“9, 2027
               </span>
               <span className="inline-flex items-center gap-1">
                 <MapPin className="w-3.5 h-3.5 text-rose-500" />
@@ -94,7 +94,7 @@ export default function App() {
             </span>
           </div>
           <span className="text-[11px] text-indigo-700 font-medium">
-            Categories: Culturals · Sports · Creo · Fete
+            Categories: Culturals Â· Sports Â· Creo Â· Fete
           </span>
         </div>
 
@@ -107,7 +107,7 @@ export default function App() {
 
       {/* Footer */}
       <footer className="border-t border-slate-200 bg-white py-3 px-4 text-center text-xs text-slate-500">
-        CHROMA 2027 Prototype · Standalone Local Demonstration for COLOURS 2027 (Aditya University)
+        CHROMA 2027 Prototype Â· Standalone Local Demonstration for COLOURS 2027 (Aditya University)
       </footer>
     </div>
   );

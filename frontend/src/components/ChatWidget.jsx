@@ -15,13 +15,14 @@ import { sendChatMessage } from '../api/client';
 import ResultCards from './ResultCards';
 
 const QUICK_REPLIES = [
-  { label: 'Find Events', prompt: 'What sports events are available?', icon: Compass },
+  { label: 'Sports & Games', prompt: 'What sports events are available?', icon: Compass },
+  { label: 'Culturals', prompt: 'Show me Culturals events', icon: Sparkles },
+  { label: 'Creo Events', prompt: 'Show me Creo events', icon: HelpCircle },
   { label: 'Event Schedule', prompt: 'Show me events scheduled on January 8.', icon: Calendar },
-  { label: 'Clash Check', prompt: 'Do Spot Photography and 200m Running overlap on Day 1?', icon: Clock },
+  { label: 'Clash Check', prompt: 'Do Spot Photography and Running overlap on Day 1?', icon: Clock },
   { label: 'Find Venues', prompt: 'Where is the dance competition happening?', icon: MapPin },
-  { label: 'Find Stalls', prompt: 'Which stalls have food items?', icon: Store },
-  { label: 'Registration Help', prompt: 'How do I register for the singing competition?', icon: ClipboardCheck },
-  { label: 'FAQs', prompt: 'What are the rules for this event?', icon: HelpCircle },
+  { label: 'Registration Fees', prompt: 'How do I register for Singing?', icon: ClipboardCheck },
+  { label: 'Food Stalls', prompt: 'Which stalls have food items?', icon: Store },
 ];
 
 export default function ChatWidget({ simulateOutage, onOpenEmergency, onNewTrace }) {
@@ -30,7 +31,7 @@ export default function ChatWidget({ simulateOutage, onOpenEmergency, onNewTrace
       id: 'welcome',
       role: 'assistant',
       answer:
-        "Hello! I'm CHROMA 2027, your intelligent digital companion for COLOURS 2027 (January 7–9, 2027 at Aditya University).\n\nI provide read-only, verified information on events, schedules, campus venues, food/activity stalls, and official registration links. Tap a quick action below or ask a question!",
+        "Hello! I'm CHROMA 2027, your intelligent digital companion for COLOURS 2027 (January 7–9, 2027 at Aditya University).\n\nAll 32 events, exact registration fees, room numbers, and Arena Faculty Coordinators from colours.adityauniversity.in are loaded. Tap a quick action below or ask a question!",
       card_type: 'none',
       cards: [],
       sources: [],
@@ -78,7 +79,6 @@ export default function ChatWidget({ simulateOutage, onOpenEmergency, onNewTrace
 
   return (
     <div className="bg-white border border-slate-200 rounded-2xl shadow-lg overflow-hidden flex flex-col">
-      {/* Chat Header */}
       <div className="bg-gradient-to-r from-indigo-700 via-purple-700 to-fuchsia-600 px-5 py-4 text-white flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-xl bg-white/15 backdrop-blur flex items-center justify-center">
@@ -86,15 +86,14 @@ export default function ChatWidget({ simulateOutage, onOpenEmergency, onNewTrace
           </div>
           <div>
             <h2 className="font-bold text-base leading-tight">CHROMA 2027 Assistant</h2>
-            <p className="text-xs text-indigo-100">Read-Only Festival Companion · Zero PII · Verified Data</p>
+            <p className="text-xs text-indigo-100">32 Verified Portal Events · Exact Fees & Room Venues · Zero PII</p>
           </div>
         </div>
         <span className="text-[11px] font-semibold bg-white/15 px-3 py-1 rounded-full">
-          {simulateOutage ? '⚠️ Outage Simulation ON' : '● Connected to Verified Store'}
+          {simulateOutage ? '⚠️ Outage Simulation ON' : '● Synced with colours.adityauniversity.in'}
         </span>
       </div>
 
-      {/* Quick Reply Chips */}
       <div className="bg-slate-50 border-b border-slate-200 px-4 py-3">
         <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">
           Quick Festival Actions & Demo Scenarios
@@ -119,17 +118,16 @@ export default function ChatWidget({ simulateOutage, onOpenEmergency, onNewTrace
             type="button"
             onClick={() => {
               onOpenEmergency();
-              handleSend('Emergency and help desk contacts');
+              handleSend('Show Arena Faculty Coordinators and emergency contacts');
             }}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-rose-50 border border-rose-300 text-rose-700 hover:bg-rose-100 transition"
           >
             <ShieldAlert className="w-3.5 h-3.5 text-rose-600" />
-            <span>Emergency / Help Desk</span>
+            <span>Coordinators & Help Desk</span>
           </button>
         </div>
       </div>
 
-      {/* Message Stream */}
       <div className="p-4 sm:p-5 space-y-4 h-[460px] overflow-y-auto bg-slate-50/40">
         {messages.map((msg) => {
           const isUser = msg.role === 'user';
@@ -171,7 +169,6 @@ export default function ChatWidget({ simulateOutage, onOpenEmergency, onNewTrace
         <div ref={bottomRef} />
       </div>
 
-      {/* Input Form */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -183,7 +180,7 @@ export default function ChatWidget({ simulateOutage, onOpenEmergency, onNewTrace
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask about COLOURS 2027 events, Day 1 clashes, venues, stalls, or registration..."
+          placeholder="Ask about Kabaddi fee, Dance venues, Spot Photography, or Arena Coordinators..."
           className="flex-1 rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
         />
         <button

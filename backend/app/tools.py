@@ -1,16 +1,14 @@
-﻿import re
+import re
 from typing import Any, Optional
 from app.database import get_connection
 
 
 def _normalize_query(text: str) -> str:
-    """Normalizes spelling aliases (COLORS -> COLOURS) and trims whitespace."""
     cleaned = re.sub(r"\bcolors\b", "colours", text.strip(), flags=re.IGNORECASE)
     return cleaned
 
 
 def _normalize_date_input(date_text: Optional[str]) -> Optional[str]:
-    """Maps common day/date expressions to YYYY-MM-DD for COLOURS 2027."""
     if not date_text:
         return None
     d = date_text.strip().lower()
@@ -18,26 +16,32 @@ def _normalize_date_input(date_text: Optional[str]) -> Optional[str]:
         "day 1": "2027-01-07",
         "jan 7": "2027-01-07",
         "january 7": "2027-01-07",
-        "7th jan": "2027-01-07",
-        "7 january": "2027-01-07",
         "2027-01-07": "2027-01-07",
         "day 2": "2027-01-08",
         "jan 8": "2027-01-08",
         "january 8": "2027-01-08",
-        "8th jan": "2027-01-08",
-        "8 january": "2027-01-08",
         "2027-01-08": "2027-01-08",
         "day 3": "2027-01-09",
         "jan 9": "2027-01-09",
         "january 9": "2027-01-09",
-        "9th jan": "2027-01-09",
-        "9 january": "2027-01-09",
         "2027-01-09": "2027-01-09",
     }
     for key, iso_date in mapping.items():
         if key in d:
             return iso_date
     return date_text.strip()
+
+
+def _extract_keywords(text: str) -> list[str]:
+    stop = {
+        "what", "which", "where", "when", "who", "how", "is", "are", "the", "for",
+        "in", "on", "at", "to", "of", "and", "or", "a", "an", "do", "does", "can",
+        "i", "me", "my", "show", "find", "tell", "about", "details", "event", "events",
+        "competition", "competitions", "happening", "located", "venue", "venues",
+        "register", "registration", "fee", "fees", "cost", "price", "join", "rules",
+    }
+    tokens = re.findall(r"[a-z0-9]+", _normalize_query(text).lower())
+    return [t for t in tokens if len(t) > 1 and t not in stop]
 
 
 def search_events(
@@ -48,11 +52,14 @@ def search_events(
     """Tool 1: Search confirmed events by keyword, category, or date."""
     conn = get_connection()
     sql = """
-        SELECT e.*, s.festival_day, s.event_date, s.start_time, s.end_time,
-               v.venue_name, v.campus_zone
+        SELECT e.*,
+               COALESCE(sv.venue_name, ev_v.venue_name) AS venue_name,
+               COALESCE(sv.campus_zone, ev_v.campus_zone) AS campus_zone,
+               s.festival_day, s.event_date, s.start_time, s.end_time
         FROM events e
+        LEFT JOIN venues ev_v ON e.venue_id = ev_v.venue_id AND ev_v.status = 'Confirmed'
         LEFT JOIN schedules s ON e.event_id = s.event_id AND s.status = 'Confirmed'
-        LEFT JOIN venues v ON s.venue_id = v.venue_id AND v.status = 'Confirmed'
+        LEFT JOIN venues sv ON s.venue_id = sv.venue_id AND sv.status = 'Confirmed'
         WHERE e.status = 'Confirmed'
     """
     params: list[Any] = []
@@ -67,18 +74,19 @@ def search_events(
         params.extend([norm_date, norm_date.lower()])
 
     if query:
-        norm_q = _normalize_query(query).lower()
-        generic_terms = {"all", "events", "colours", "colours 2027", "fest", "show all"}
-        if norm_q not in generic_terms:
-            like_q = f"%{norm_q}%"
-            sql += """
-                AND (lower(e.event_name) LIKE ?
-                     OR lower(e.category) LIKE ?
-                     OR lower(e.description) LIKE ?)
-            """
-            params.extend([like_q, like_q, like_q])
+        keywords = _extract_keywords(query)
+        generic_terms = {"all", "colours", "2027", "fest", "games", "arena", "arenas"}
+        filtered_kw = [k for k in keywords if k not in generic_terms]
+        if filtered_kw:
+            clauses = " OR ".join(
+                ["lower(e.event_name) LIKE ? OR lower(e.category) LIKE ? OR lower(e.description) LIKE ?" for _ in filtered_kw]
+            )
+            for kw in filtered_kw:
+                lk = f"%{kw}%"
+                params.extend([lk, lk, lk])
+            sql += f" AND ({clauses})"
 
-    sql += " ORDER BY s.event_date ASC, s.start_time ASC, e.event_name ASC"
+    sql += " ORDER BY e.event_id ASC"
     rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
     conn.close()
 
@@ -92,17 +100,22 @@ def search_events(
 
 
 def get_event_details(event_name_or_id: str) -> dict[str, Any]:
-    """Tool 2: Retrieve full confirmed details, rules, eligibility, and team size for an event."""
+    """Tool 2: Retrieve full confirmed details, fees, venue, and team size for an event."""
     conn = get_connection()
     q = _normalize_query(event_name_or_id).lower()
     row = conn.execute(
         """
-        SELECT e.*, s.festival_day, s.event_date, s.start_time, s.end_time,
-               v.venue_name, v.campus_zone, v.landmark, v.map_url,
+        SELECT e.*,
+               COALESCE(sv.venue_name, ev_v.venue_name) AS venue_name,
+               COALESCE(sv.campus_zone, ev_v.campus_zone) AS campus_zone,
+               COALESCE(sv.landmark, ev_v.landmark) AS landmark,
+               COALESCE(sv.map_url, ev_v.map_url) AS map_url,
+               s.festival_day, s.event_date, s.start_time, s.end_time,
                r.deadline, r.fee, r.official_url
         FROM events e
+        LEFT JOIN venues ev_v ON e.venue_id = ev_v.venue_id AND ev_v.status = 'Confirmed'
         LEFT JOIN schedules s ON e.event_id = s.event_id AND s.status = 'Confirmed'
-        LEFT JOIN venues v ON s.venue_id = v.venue_id AND v.status = 'Confirmed'
+        LEFT JOIN venues sv ON s.venue_id = sv.venue_id AND sv.status = 'Confirmed'
         LEFT JOIN registration r ON e.event_id = r.event_id AND r.status = 'Confirmed'
         WHERE e.status = 'Confirmed'
           AND (lower(e.event_id) = ? OR lower(e.event_name) LIKE ?)
@@ -166,7 +179,7 @@ def get_event_schedule(
         "found": len(rows) > 0,
         "count": len(rows),
         "results": rows,
-        "note": "Schedules reflect officially confirmed timings and do not confirm live event start status.",
+        "note": "Schedules reflect demo/confirmed timings and do not confirm live event start status.",
     }
 
 
@@ -176,12 +189,7 @@ def _time_to_minutes(hhmm: str) -> int:
 
 
 def check_event_clashes(event_a: str, event_b: str) -> dict[str, Any]:
-    """
-    Tool 4: Multi-event clash check.
-    Retrieves two confirmed schedules, compares dates and time intervals,
-    and returns a read-only warning without deciding for the participant
-    or inventing travel/walking times.
-    """
+    """Tool 4: Multi-event read-only clash checker."""
     sched_a = get_event_schedule(event_name=event_a)
     sched_b = get_event_schedule(event_name=event_b)
 
@@ -197,7 +205,7 @@ def check_event_clashes(event_a: str, event_b: str) -> dict[str, Any]:
             "has_clash": None,
             "event_a": sched_a["results"][0] if sched_a["found"] else None,
             "event_b": sched_b["results"][0] if sched_b["found"] else None,
-            "message": f"Schedule information is incomplete or unconfirmed for: {', '.join(missing)}. A clash conclusion cannot be made.",
+            "message": f"Schedule timing is not yet published on colours.adityauniversity.in for: {', '.join(missing)}. A clash conclusion cannot be made until official timings are released.",
         }
 
     rec_a = sched_a["results"][0]
@@ -220,13 +228,12 @@ def check_event_clashes(event_a: str, event_b: str) -> dict[str, Any]:
         warning_msg = (
             f"No Scheduled Time Overlap: '{rec_a['event_name']}' ({rec_a['start_time']}-{rec_a['end_time']} at {rec_a['venue_name']}) "
             f"and '{rec_b['event_name']}' ({rec_b['start_time']}-{rec_b['end_time']} at {rec_b['venue_name']}) "
-            f"are on {rec_a['festival_day']} ({rec_a['event_date']}) without overlapping hours. "
-            f"Note: Please verify venue locations yourself, as non-overlapping schedules do not guarantee travel time between venues."
+            f"are on {rec_a['festival_day']} ({rec_a['event_date']}) without overlapping hours."
         )
     else:
         warning_msg = (
-            f"No Scheduled Time Overlap: '{rec_a['event_name']}' is scheduled on {rec_a['festival_day']} ({rec_a['event_date']}) "
-            f"and '{rec_b['event_name']}' is scheduled on {rec_b['festival_day']} ({rec_b['event_date']})."
+            f"No Scheduled Time Overlap: '{rec_a['event_name']}' is on {rec_a['festival_day']} ({rec_a['event_date']}) "
+            f"and '{rec_b['event_name']}' is on {rec_b['festival_day']} ({rec_b['event_date']})."
         )
 
     return {
@@ -240,21 +247,35 @@ def check_event_clashes(event_a: str, event_b: str) -> dict[str, Any]:
 
 
 def find_venue(query: str) -> dict[str, Any]:
-    """Tool 5: Search verified venues by event name, venue name, or campus zone."""
+    """Tool 5: Search verified venues and room numbers by event name, Bhavan, ground, or zone."""
     conn = get_connection()
-    q = _normalize_query(query).lower()
+    keywords = _extract_keywords(query)
+    if not keywords:
+        keywords = [_normalize_query(query).lower()]
+
+    clauses = " OR ".join(
+        [
+            "lower(v.venue_name) LIKE ? OR lower(v.campus_zone) LIKE ? OR lower(v.landmark) LIKE ? OR lower(e.event_name) LIKE ?"
+            for _ in keywords
+        ]
+    )
+    params: list[Any] = []
+    for kw in keywords:
+        lk = f"%{kw}%"
+        params.extend([lk, lk, lk, lk])
+
     rows = conn.execute(
-        """
-        SELECT DISTINCT v.*, e.event_name, s.festival_day, s.event_date, s.start_time, s.end_time
+        f"""
+        SELECT DISTINCT v.*, e.event_name, e.registration_fee, e.team_size,
+               s.festival_day, s.event_date, s.start_time, s.end_time
         FROM venues v
-        LEFT JOIN schedules s ON v.venue_id = s.venue_id AND s.status = 'Confirmed'
-        LEFT JOIN events e ON s.event_id = e.event_id AND e.status = 'Confirmed'
+        LEFT JOIN events e ON e.venue_id = v.venue_id AND e.status = 'Confirmed'
+        LEFT JOIN schedules s ON e.event_id = s.event_id AND s.status = 'Confirmed'
         WHERE v.status = 'Confirmed'
-          AND (lower(v.venue_name) LIKE ?
-               OR lower(v.campus_zone) LIKE ?
-               OR lower(e.event_name) LIKE ?)
+          AND ({clauses})
+        ORDER BY v.venue_id ASC, e.event_id ASC
         """,
-        (f"%{q}%", f"%{q}%", f"%{q}%"),
+        params,
     ).fetchall()
     conn.close()
 
@@ -280,7 +301,6 @@ def search_stalls(query: Optional[str] = None, category: Optional[str] = None) -
 
     if query:
         q = _normalize_query(query).lower()
-        # Exact stall number match first (e.g., "stall 1" should not match "stall 12")
         num_match = re.search(r"\bstall\s*#?\s*(\d+)\b", q)
         if num_match:
             exact_stall = f"stall {num_match.group(1)}"
@@ -324,34 +344,47 @@ def search_stalls(query: Optional[str] = None, category: Optional[str] = None) -
 
 
 def get_registration_info(event_name: str) -> dict[str, Any]:
-    """Tool 7: Retrieve confirmed registration checklist, rules, fees, and official URL (read-only)."""
+    """Tool 7: Retrieve confirmed registration fees, team size, venue, checklist, and official URL."""
     conn = get_connection()
-    q = _normalize_query(event_name).lower()
-    row = conn.execute(
-        """
-        SELECT r.*, e.event_name, e.category, e.eligibility, e.participation_type, e.team_size
+    keywords = _extract_keywords(event_name)
+    if not keywords:
+        keywords = [_normalize_query(event_name).lower()]
+
+    clauses = " OR ".join(["lower(e.event_name) LIKE ? OR lower(e.event_id) = ?" for _ in keywords])
+    params: list[Any] = []
+    for kw in keywords:
+        params.extend([f"%{kw}%", kw])
+
+    rows = conn.execute(
+        f"""
+        SELECT r.*, e.event_name, e.category, e.eligibility, e.participation_type, e.team_size,
+               v.venue_name
         FROM registration r
         JOIN events e ON r.event_id = e.event_id AND e.status = 'Confirmed'
+        LEFT JOIN venues v ON e.venue_id = v.venue_id
         WHERE r.status = 'Confirmed'
-          AND (lower(e.event_name) LIKE ? OR lower(e.event_id) = ?)
-        LIMIT 1
+          AND ({clauses})
+        ORDER BY e.event_id ASC
         """,
-        (f"%{q}%", q),
-    ).fetchone()
+        params,
+    ).fetchall()
     conn.close()
 
-    if not row:
+    if not rows:
         return {
             "tool": "get_registration_info",
             "found": False,
             "result": None,
-            "message": f"Confirmed registration instructions for '{event_name}' are not available yet. Please check https://colours.adityauniversity.in/.",
+            "results": [],
+            "message": f"Confirmed registration instructions for '{event_name}' are not currently available. Please check https://colours.adityauniversity.in/.",
         }
 
+    results = [dict(r) for r in rows]
     return {
         "tool": "get_registration_info",
         "found": True,
-        "result": dict(row),
+        "result": results[0],
+        "results": results,
         "policy_notice": "CHROMA is read-only and does not submit registrations or process payments.",
     }
 
@@ -359,8 +392,7 @@ def get_registration_info(event_name: str) -> dict[str, Any]:
 def search_faqs(query: str) -> dict[str, Any]:
     """Tool 8: Structured search over confirmed FAQs."""
     conn = get_connection()
-    q = _normalize_query(query).lower()
-    keywords = [w for w in re.findall(r"\w+", q) if len(w) > 2 and w not in {"what", "are", "the", "for", "how", "can", "does"}]
+    keywords = _extract_keywords(query)
 
     if not keywords:
         rows = conn.execute("SELECT * FROM faqs WHERE status = 'Confirmed'").fetchall()
@@ -383,7 +415,7 @@ def search_faqs(query: str) -> dict[str, Any]:
 
 
 def get_emergency_contacts() -> dict[str, Any]:
-    """Deterministic retrieval of approved emergency and help desk contacts."""
+    """Deterministic retrieval of approved Arena Faculty Coordinators and emergency/help desk contacts."""
     conn = get_connection()
     rows = [dict(r) for r in conn.execute("SELECT * FROM help_contacts WHERE status = 'Confirmed'").fetchall()]
     conn.close()

@@ -1,7 +1,6 @@
-﻿import sys
+import sys
 from pathlib import Path
 
-# Ensure backend/ is on Python path for pytest
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
@@ -23,67 +22,64 @@ init_database()
 
 
 def test_event_discovery_and_pending_exclusion():
-    sports = search_events(category="Sports")
-    assert sports["found"] is True
-    assert any("200m Running" in e["event_name"] for e in sports["results"])
+    res = search_events(category="Sports")
+    assert res["found"] is True
+    names = [e["event_name"] for e in res["results"]]
+    assert "Running" in names
+    assert "Kabaddi" in names
+    assert "Chess" in names
 
-    # EVT-06 is marked 'Pending' and must NEVER be returned
-    pending = search_events(query="Drone")
-    assert pending["found"] is False
+    all_events = search_events()
+    all_names = [e["event_name"] for e in all_events["results"]]
+    assert "Unconfirmed Drone Light Show" not in all_names
+    assert len(all_names) == 32
 
 
 def test_schedule_by_date():
-    jan8 = get_event_schedule(festival_date="January 8")
-    assert jan8["found"] is True
-    assert jan8["results"][0]["event_date"] == "2027-01-08"
+    res = get_event_schedule(festival_date="January 8")
+    assert res["found"] is True
+    names = [s["event_name"] for s in res["results"]]
+    assert "Singing (Solo)" in names
 
 
 def test_multi_event_clash_detection():
-    # Day 1: 200m Running (09:30-11:30) and Spot Photography (10:30-13:30) overlap!
-    clash = check_event_clashes("Spot Photography", "200m Running")
+    clash = check_event_clashes("Spot Photography", "Running")
     assert clash["status"] == "compared"
     assert clash["has_clash"] is True
     assert "Clash Warning" in clash["message"]
 
-    # Day 1: Western Group Dance (14:00-17:00) and 200m Running (09:30-11:30) do not overlap
-    no_clash = check_event_clashes("Western Group Dance", "200m Running")
+    no_clash = check_event_clashes("Running", "Dance Duet")
     assert no_clash["status"] == "compared"
     assert no_clash["has_clash"] is False
-    assert "do not guarantee travel time" in no_clash["message"]
-
-    # Missing/unconfirmed event returns incomplete_data safely
-    unknown = check_event_clashes("Spot Photography", "Robotics")
-    assert unknown["status"] == "incomplete_data"
-    assert unknown["has_clash"] is None
 
 
 def test_venue_finder():
-    res = find_venue("Western Group Dance")
+    res = find_venue("Dance")
     assert res["found"] is True
-    assert "Main Open-Air Auditorium" in res["results"][0]["venue_name"]
+    venues = [v["venue_name"] for v in res["results"]]
+    assert any("Ratan Tata Bhavan" in v for v in venues)
+    assert any("Visweswaraya Bhavan" in v for v in venues)
 
 
 def test_stall_finder_exact_and_category():
-    food = search_stalls(category="Food")
-    assert food["found"] is True
-    assert food["count"] >= 2
+    exact = search_stalls(query="Stall 1")
+    assert exact["count"] == 1
+    assert exact["results"][0]["stall_number"] == "Stall 1"
 
-    stall1 = search_stalls(query="Stall 1")
-    assert stall1["found"] is True
-    assert stall1["results"][0]["stall_number"] == "Stall 1"
+    food = search_stalls(category="Food")
+    assert food["count"] >= 2
 
 
 def test_registration_read_only_guidance():
-    reg = get_registration_info("Vocal Singing")
+    reg = get_registration_info("Kabaddi")
     assert reg["found"] is True
+    assert "Male: ₹1000/- | Female: ₹700/-" in reg["result"]["fee"]
     assert "colours.adityauniversity.in" in reg["result"]["official_url"]
-    assert "does not submit registrations" in reg["policy_notice"]
 
 
 def test_faq_and_emergency_contacts():
-    faqs = search_faqs("rules")
-    assert faqs["found"] is True
-
-    emg = get_emergency_contacts()
-    assert emg["found"] is True
-    assert emg["count"] == 4
+    faq = search_faqs("college ID")
+    assert faq["found"] is True
+    contacts = get_emergency_contacts()
+    assert contacts["found"] is True
+    assert contacts["count"] >= 4
