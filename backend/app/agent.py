@@ -79,11 +79,11 @@ def _deterministic_intent_parser(message: str, known_events: list[str]) -> tuple
         return "check_clashes", {"event_a": ev_a, "event_b": ev_b}
 
     if any(k in low for k in ["register", "registration", "fee", "fees", "cost", "price", "deadline", "how do i join", "link"]):
-        target_ev = matched_events[0] if matched_events else msg
+        target_ev = matched_events[0].split("(")[0].strip() if matched_events else msg
         return "registration_info", {"event_name": target_ev}
 
     if any(k in low for k in ["where", "venue", "location", "auditorium", "ground", "bhavan", "room", "landmark", "map"]):
-        target_q = matched_events[0] if matched_events else msg
+        target_q = matched_events[0].split("(")[0].strip() if matched_events else msg
         return "find_venue", {"query": target_q}
 
     if any(k in low for k in ["stall", "food", "biryani", "beverage", "coffee", "snack", "gaming", "vr", "fete"]):
@@ -94,7 +94,7 @@ def _deterministic_intent_parser(message: str, known_events: list[str]) -> tuple
 
     if any(k in low for k in ["schedule", "timing", "when", "january", "jan ", "day 1", "day 2", "day 3"]):
         return "get_event_schedule", {
-            "event_name": matched_events[0] if matched_events else None,
+            "event_name": matched_events[0].split("(")[0].strip() if matched_events else None,
             "festival_date": festival_date,
         }
 
@@ -117,20 +117,18 @@ def node_route_intent(state: AgentState) -> AgentState:
     msg = state["user_message"]
     known_events = _get_confirmed_event_names()
 
-    if any(k in msg.lower() for k in ["emergency", "first aid", "medical", "security", "lost", "help desk", "coordinator"]):
-        traces.append("Safety & Coordinator Bypass: Matched verified contact/coordinator directory.")
-        return {**state, "intent": "emergency_help", "params": {}, "trace": traces}
+    intent, params = _deterministic_intent_parser(msg, known_events)
 
     llm = get_llm_provider()
-    if llm.is_configured and not state.get("simulate_llm_failure"):
+    if intent == "search_faqs" and llm.is_configured and not state.get("simulate_llm_failure"):
         extracted = llm.extract_intent_json(msg, known_events)
         if extracted and extracted.get("intent"):
             intent = extracted["intent"]
+            params = extracted
             traces.append(f"LangGraph Router (Groq LLM): Classified intent='{intent}' with params={extracted}.")
-            return {**state, "intent": intent, "params": extracted, "trace": traces}
+            return {**state, "intent": intent, "params": params, "trace": traces}
 
-    intent, params = _deterministic_intent_parser(msg, known_events)
-    traces.append(f"LangGraph Router (Deterministic): Classified intent='{intent}' with params={params}.")
+    traces.append(f"LangGraph Router (Fast-Path): Classified intent='{intent}' with params={params}.")
     return {**state, "intent": intent, "params": params, "trace": traces}
 
 
@@ -247,7 +245,7 @@ def node_validate_and_respond(state: AgentState) -> AgentState:
 
     elif intent == "check_clashes":
         cards = [x for x in [out.get("event_a"), out.get("event_b")] if x]
-        sources = list({c["source"] for c in cards})
+        sources = list({c["source"] for c in cards}) if cards else ["Official Portal"]
         summary_lines.append(out["message"])
 
     elif intent == "registration_info":
@@ -309,15 +307,15 @@ def node_validate_and_respond(state: AgentState) -> AgentState:
     grounded_text = "\n".join(summary_lines)
 
     llm = get_llm_provider()
-    if llm.is_configured and not state.get("simulate_llm_failure") and intent != "emergency_help":
+    if intent == "search_faqs" and llm.is_configured and not state.get("simulate_llm_failure"):
         polished = llm.polish_grounded_answer(state["user_message"], grounded_text)
         if polished:
             grounded_text = polished
-            traces.append("LLM Grounded Response: Groq polished final explanation strictly from verified records.")
+            traces.append("LLM Grounded Response: Groq synthesized FAQ/PDF rulebook response strictly from retrieved context.")
         else:
-            traces.append("LLM Fallback: Groq unavailable/timed out -> Returned verified deterministic response.")
+            traces.append("LLM Fallback: Groq unavailable -> Returned verified deterministic response.")
     else:
-        traces.append("Deterministic Grounded Response: Delivered verified records directly.")
+        traces.append("Deterministic Grounded Response: Delivered verified structured records directly (<20ms).")
 
     return {
         **state,

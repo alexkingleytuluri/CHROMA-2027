@@ -277,5 +277,27 @@ export default function ResultCards({ cardType, cards }) {
     );
   }
 
+  if (cardType === 'emergency') {
+    return (
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
+        {cards.map((c) => {
+          const isPhone = /^\d{10}$/.test((c.contact_details || '').trim());
+          return (
+            <div key={c.contact_id} className="bg-rose-50/70 border border-rose-200 rounded-xl p-3.5 shadow-sm">
+              <div className="font-bold text-rose-950 text-sm mb-1">{c.service_name}</div>
+              <div className="text-xs text-slate-700 mb-2">{c.location}</div>
+              <a
+                href={isPhone ? `tel:${c.contact_details}` : `mailto:${c.contact_details}`}
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-rose-700 bg-white border border-rose-200 px-2.5 py-1 rounded-lg hover:bg-rose-100 transition"
+              >
+                <span>{c.contact_details}</span>
+              </a>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
   return null;
 }

@@ -38,7 +38,7 @@ def _extract_keywords(text: str) -> list[str]:
         "in", "on", "at", "to", "of", "and", "or", "a", "an", "do", "does", "can",
         "i", "me", "my", "show", "find", "tell", "about", "details", "event", "events",
         "competition", "competitions", "happening", "located", "venue", "venues",
-        "register", "registration", "fee", "fees", "cost", "price", "join", "rules",
+        "register", "registration", "fee", "fees", "cost", "price", "join", "rules", "hall", "seminar", "room", "floor", "zone",
     }
     tokens = re.findall(r"[a-z0-9]+", _normalize_query(text).lower())
     return [t for t in tokens if len(t) > 1 and t not in stop]
