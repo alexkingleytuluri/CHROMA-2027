@@ -72,6 +72,17 @@ export async function fetchEmergencyContacts() {
   }
 }
 
+export async function verifyFacultyPin(pin) {
+  try {
+    const res = await fetch(`${API_BASE}/api/faculty/analytics`, {
+      headers: { 'X-Faculty-Pin': pin },
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function fetchFacultyAnalytics(pin) {
   const res = await fetch(`${API_BASE}/api/faculty/analytics`, {
     headers: { 'X-Faculty-Pin': pin },
@@ -82,18 +93,22 @@ export async function fetchFacultyAnalytics(pin) {
   return await res.json();
 }
 
-export async function triggerGoogleSheetSync(pin, payload) {
-  const res = await fetch(`${API_BASE}/api/faculty/sync`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Faculty-Pin': pin,
-    },
-    body: JSON.stringify(payload),
-  });
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data.detail || 'Sync failed');
+export async function triggerFacultySheetSync(pin, payload) {
+  try {
+    const res = await fetch(`${API_BASE}/api/faculty/sync`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Faculty-Pin': pin,
+      },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      return { ok: false, error: data.detail || 'Sync failed' };
+    }
+    return data;
+  } catch (err) {
+    return { ok: false, error: err.message };
   }
-  return data;
 }
