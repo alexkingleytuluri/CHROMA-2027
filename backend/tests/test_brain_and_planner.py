@@ -1,0 +1,63 @@
+from langchain_core.messages import AIMessage
+
+from app.agent import run_chroma_agent
+from app.brain import run_brain
+from app.database import init_database
+from app.planner import parse_plan_request, plan_fest
+
+init_database()
+
+
+class FakeModel:
+    def __init__(self, *replies):
+        self.replies = list(replies)
+
+    def bind_tools(self, tools):
+        return self
+
+    def invoke(self, messages):
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+
+def call(name, args):
+    return AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": "1"}])
+
+
+def test_ai_uses_real_tool_results():
+    res = run_brain("cool drinks", [], FakeModel(call("search_stalls", {"category": "Beverages"}), AIMessage(content="Here are drink stalls (sample).")))
+    assert res["card_type"] == "stall" and res["cards"]
+
+
+def test_invented_fee_is_rejected():
+    assert run_brain("chess fee?", [], FakeModel(AIMessage(content="The fee is 950 rupees."))) is None
+
+
+def test_ai_failure_falls_back():
+    assert run_brain("hello", [], FakeModel(TimeoutError())) is None
+
+
+def test_plan_respects_budget_and_has_no_overlaps():
+    plan = plan_fest(4, ["dance", "games"], 1500)
+    assert plan["found"] and plan["total"] <= 1500
+    slots = [(p["event_date"], p["start_time"]) for p in plan["results"]]
+    assert len(slots) == len(set(slots))
+
+
+def test_parse_request():
+    assert parse_plan_request("me and 3 friends like dance and games, budget 1500") == (4, ["dance", "games"], 1500)
+
+
+def test_planning_conversation_without_ai():
+    ask = "Me and my friends wanted to participate in an event"
+    first = run_chroma_agent(ask)
+    assert first.answer.startswith("Happy to plan")
+    history = [{"role": "user", "text": ask}, {"role": "assistant", "text": first.answer}]
+    second = run_chroma_agent("4 of us, dance and games, budget 1500", history=history)
+    assert second.card_type == "plan" and second.cards
+
+
+def test_cool_drinks_without_ai():
+    assert run_chroma_agent("Cool drinks").card_type == "stall"

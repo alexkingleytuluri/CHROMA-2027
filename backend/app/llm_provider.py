@@ -1,4 +1,4 @@
-﻿import json
+import json
 from typing import Any, Optional
 from app.config import settings
 
@@ -12,7 +12,7 @@ except ImportError:
 class LLMProvider:
     """Provider-independent LLM interface so Groq can be swapped without rewriting app logic."""
 
-    def __init__(self, api_key: str = "", model_name: str = "llama-3.3-70b-versatile"):
+    def __init__(self, api_key: str = "", model_name: str = settings.groq_model):
         self.api_key = (api_key or "").strip()
         self.model_name = model_name
         self._client = None

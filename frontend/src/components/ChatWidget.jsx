@@ -12,6 +12,7 @@ import { sendChatMessage } from '../api/client';
 import ResultCards from './ResultCards';
 
 const QUICK_REPLIES = [
+  { label: 'Plan My Fest', prompt: 'Plan my fest', icon: Sparkles },
   { label: 'Sports & Games', prompt: 'What sports events are available?', icon: Compass },
   { label: 'Culturals', prompt: 'Show me Culturals events', icon: Sparkles },
   { label: 'Creo Events', prompt: 'Show me Creo events', icon: HelpCircle },
@@ -57,7 +58,12 @@ export default function ChatWidget({ simulateOutage, onNewTrace, onClose }) {
     setInput('');
     setLoading(true);
 
-    const response = await sendChatMessage(trimmed, simulateOutage, contextRef.current);
+    const response = await sendChatMessage(
+      trimmed,
+      simulateOutage,
+      contextRef.current,
+      messages.slice(1).slice(-6).map((m) => ({ role: m.role, text: m.answer })),
+    );
     contextRef.current = response.context_event || contextRef.current;
     const botMsg = {
       id: `b-${Date.now()}`,

@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=500, description="Visitor question about COLOURS 2027")
     context_event: Optional[str] = Field(default=None, max_length=100, description="Event discussed last, for follow-up questions")
+    history: list[dict[str, str]] = Field(default_factory=list, max_length=12, description="Recent turns")
     simulate_llm_failure: bool = Field(default=False, description="Demo toggle to test AI outage static fallback")
 
 

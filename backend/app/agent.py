@@ -5,10 +5,12 @@ from typing import Any, TypedDict
 
 from langgraph.graph import StateGraph, END
 
+from app.brain import run_brain
 from app.cache import query_cache
 from app.database import get_connection
 from app.llm_provider import get_llm_provider
 from app.models import ChatResponse
+from app.planner import parse_plan_request, plan_fest
 from app.rag import search_rag_documents
 from app.tools import (
     search_events,
@@ -93,6 +95,15 @@ def _deterministic_intent_parser(message: str, known_events: list[str]) -> tuple
         return "smalltalk", {"kind": "thanks"}
     if _has(low, ["who are you", "what can you do", "help me"]):
         return "smalltalk", {"kind": "about"}
+
+    size, interests, _ = parse_plan_request(low)
+    group_request = size is not None and bool(interests)
+    open_request = (_has(low, ["participate", "take part", "suggest"]) or "my friends" in low) and not _matched_events(low, known_events)
+    if low.startswith("plan") or group_request or (open_request and not _has(low, ["stall", "food"])):
+        return "plan_fest", {"text": msg}
+
+    if _has(low, ["cool drink", "cooldrink", "soft drink", "drink", "thirsty"]):
+        return "search_stalls", {"query": None, "category": "Beverages"}
 
     category = None
     for cat in ["Culturals", "Sports", "Creo", "Fete", "Food", "Beverages", "Entertainment"]:
@@ -199,6 +210,15 @@ def node_execute_tool(state: AgentState) -> AgentState:
         }
         return {**state, "tool_used": "none", "retrieval_source": "none", "tool_output": {"found": True, "reply": replies[params["kind"]]}, "card_type": "none", "trace": traces}
 
+    if intent == "plan_fest":
+        size, interests, budget = parse_plan_request(params["text"])
+        if size is None or not interests:
+            question = "Happy to plan it! How many of you are there, what do you enjoy (dance, music, sports, art, games), and any budget?"
+            return {**state, "tool_used": "none", "tool_output": {"found": True, "reply": question}, "card_type": "none", "trace": traces}
+        out = plan_fest(size, interests, budget)
+        traces.append(f"Tool Executed: plan_fest({size}, {interests}, {budget}) -> {len(out['results'])} event(s).")
+        return {**state, "tool_used": "plan_fest()", "retrieval_source": "SQLite (events + schedules)", "tool_output": out, "card_type": "plan", "trace": traces}
+
     if intent == "event_info":
         rows = [r for r in search_events()["results"] if r["event_name"] in params["names"]]
         out = {"found": bool(rows), "results": rows, "asked": params.get("asked")}
@@ -303,7 +323,11 @@ def node_validate_and_respond(state: AgentState) -> AgentState:
     sources: list[str] = []
     summary_lines: list[str] = []
 
-    if intent == "smalltalk":
+    if intent == "plan_fest":
+        cards = out.get("results", [])
+        summary_lines.append(out.get("reply") or out["message"])
+
+    elif intent == "smalltalk":
         summary_lines.append(out["reply"])
 
     elif intent == "emergency_help":
@@ -411,8 +435,10 @@ def _build_graph():
 CHROMA_GRAPH = _build_graph()
 
 
-def run_chroma_agent(user_message: str, simulate_llm_failure: bool = False, context_event: str | None = None) -> ChatResponse:
+def run_chroma_agent(user_message: str, simulate_llm_failure: bool = False, context_event: str | None = None,
+                     history: list[dict[str, str]] | None = None) -> ChatResponse:
     t0 = time.perf_counter()
+    history = history or []
     known = _get_confirmed_event_names()
     user_message = _apply_context(user_message, context_event, known)
     mentioned = _matched_events(user_message, known)
@@ -438,6 +464,23 @@ def run_chroma_agent(user_message: str, simulate_llm_failure: bool = False, cont
             latency_ms=latency,
             trace=["Resilience Guardrail: AI provider failure simulated -> Served static fallback cards."],
         )
+
+    intent_by_rules, _ = _deterministic_intent_parser(user_message, known)
+    if not simulate_llm_failure and intent_by_rules != "emergency_help":
+        ai = run_brain(user_message, history)
+        if ai:
+            latency = round((time.perf_counter() - t0) * 1000, 2)
+            tool = " + ".join(ai["tools"]) or "none"
+            _log_query(user_message, "ai_agent", tool, "AI agent", "Answered", latency, 0)
+            return ChatResponse(
+                context_event=next_context, answer=ai["answer"], intent="ai_agent", tool_used=tool,
+                retrieval_source="AI agent with verified tools", card_type=ai["card_type"], cards=ai["cards"],
+                latency_ms=latency, trace=ai["trace"],
+            )
+
+    # Without AI: join a reply to the planner's question with the original request
+    if len(history) >= 2 and history[-1].get("text", "").startswith("Happy to plan"):
+        user_message = f"plan: {history[-2].get('text', '')} {user_message}"
 
     cached_resp = query_cache.get(user_message)
     if cached_resp is not None:

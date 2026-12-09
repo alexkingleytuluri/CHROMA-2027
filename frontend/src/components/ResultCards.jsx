@@ -98,7 +98,7 @@ export default function ResultCards({ cardType, cards: allCards }) {
     );
   }
 
-  if (cardType === 'schedule' || cardType === 'clash') {
+  if (cardType === 'schedule' || cardType === 'clash' || cardType === 'plan') {
     return (
       <div className="space-y-2.5 mt-3">
         {cardType === 'clash' && (
@@ -130,6 +130,11 @@ export default function ResultCards({ cardType, cards: allCards }) {
                   <span>{sch.venue_name}</span>
                 </div>
               </div>
+              {cardType === 'plan' && (
+                <div className="mt-2 text-xs font-semibold text-indigo-700">
+                  {sch.team_size} · {sch.entrants} of you · about ₹{sch.estimated_cost}
+                </div>
+              )}
               <RegisterButton name={sch.event_name} />
             </div>
           ))}

@@ -1,8 +1,8 @@
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000';
 
-export async function sendChatMessage(message, simulateLlmFailure = false, contextEvent = null) {
+export async function sendChatMessage(message, simulateLlmFailure = false, contextEvent = null, history = []) {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 20000);
+  const timeoutId = setTimeout(() => controller.abort(), 45000);
 
   try {
     const res = await fetch(`${API_BASE}/api/chat`, {
@@ -12,6 +12,7 @@ export async function sendChatMessage(message, simulateLlmFailure = false, conte
         message,
         simulate_llm_failure: simulateLlmFailure,
         context_event: contextEvent,
+        history,
       }),
       signal: controller.signal,
     });

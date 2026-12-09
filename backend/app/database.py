@@ -241,6 +241,14 @@ def _seed_portal_data(cur: sqlite3.Cursor) -> None:
         ("SCH-06", "EVT-30", "VEN-RB-101", "Day 3", "2027-01-09", "10:00", "13:00", "Confirmed", ts, demo_src, "Creo Coordinator", 1),
         ("SCH-999", "EVT-999", "VEN-KLB", "Day 3", "2027-01-09", "19:00", "20:00", "Pending", ts, demo_src, "Draft User", 1),
     ]
+    # SAMPLE timings for every other event, so the planner and clash check can be demonstrated
+    timed = {row[1] for row in schedules}
+    hours = [("09:00", "11:00"), ("11:30", "13:30"), ("14:00", "16:00")]
+    for n, event in enumerate([e for e in events if e[11] == "Confirmed" and e[0] not in timed]):
+        day = n % 3
+        start, end = hours[(n // 3) % 3]
+        schedules.append((f"SCH-{n + 7:02d}", event[0], event[10], f"Day {day + 1}", f"2027-01-0{day + 7}", start, end,
+                          "Confirmed", ts, demo_src, "Sample data", 1))
     cur.executemany("INSERT INTO schedules VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", schedules)
 
     # 4. Static Fete Stall Directory ([SAMPLE DEMO DATA] aligned with Fete categories on website)

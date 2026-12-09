@@ -99,6 +99,7 @@ def chat_endpoint(payload: ChatRequest):
     return run_chroma_agent(
         user_message=payload.message,
         context_event=payload.context_event,
+        history=payload.history,
         simulate_llm_failure=payload.simulate_llm_failure,
     )
 

@@ -7,7 +7,7 @@
 ## Architecture & Governance Guardrails
 * **Frontend (`frontend/`):** React 18, Vite, and Tailwind CSS interface with quick-reply chips, structured result cards, a permanent deterministic **Emergency & Help Desk** bar, and an AI-outage fallback toggle.
 * **Backend (`backend/`):** FastAPI + LangGraph 3-node agent (`route_intent` -> `execute_tool` -> `validate_and_respond`) backed by SQLite (`chroma_colours2027.db`) and ChromaDB (`backend/chroma_data/`) for approved PDF rulebook & FAQ retrieval.
-* **Provider-Independent LLM (`backend/app/llm_provider.py`):** Uses Groq (`llama-3.3-70b-versatile`) when `GROQ_API_KEY` is configured, with automatic deterministic fallback if the key is absent, rate-limited, or unreachable.
+* **Provider-Independent LLM (`backend/app/llm_provider.py`):** Uses Groq (`openai/gpt-oss-120b`) when `GROQ_API_KEY` is configured, with automatic deterministic fallback if the key is absent, rate-limited, or unreachable.
 * **Read-Only & Privacy Policy:** Never collects student PII, never submits registrations or payments, excludes `Pending` drafts, and retains the last valid SQLite dataset if a Google Sheets sync fails.
 
 ## Local Execution
