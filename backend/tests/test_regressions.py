@@ -57,3 +57,32 @@ def test_pending_row_is_unpublished():
         conn.execute("UPDATE events SET status = 'Confirmed' WHERE event_id = 'EVT-31'")
         conn.commit()
         conn.close()
+
+
+def test_date_written_with_ordinal():
+    for text in ["show me events on 9th january", "events on 9 Jan", "what is on January 9th"]:
+        r = run_chroma_agent(text)
+        assert r.intent == "get_event_schedule", text
+        assert {c["event_date"] for c in r.cards} == {"2027-01-09"}
+
+
+def test_greeting_is_just_a_greeting():
+    r = run_chroma_agent("Helloo I am ALex")
+    assert r.intent == "smalltalk" and r.cards == []
+
+
+def test_follow_up_uses_last_event():
+    first = run_chroma_agent("How do I register for Chess?")
+    follow = run_chroma_agent("What are the rules for this event?", context_event=first.context_event)
+    assert "Chess" in follow.answer and "not published" in follow.answer
+    assert run_chroma_agent("where?", context_event="Chess").intent == "find_venue"
+
+
+def test_answers_do_not_repeat_the_cards():
+    r = run_chroma_agent("What sports events are available?")
+    assert "\n" not in r.answer and len(r.answer) < 120
+
+
+def test_bare_rules_question():
+    assert "Chess" in run_chroma_agent("what are the rules?", context_event="Chess").answer
+    assert run_chroma_agent("What are the rules for this event?").intent == "smalltalk"

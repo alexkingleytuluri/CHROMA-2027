@@ -52,9 +52,47 @@ def _has(text: str, words: list[str]) -> bool:
     return any(re.search(rf"\b{re.escape(w.strip())}s?\b", text) for w in words)
 
 
+GREETING = r"^(hi+|he+l+o+|hey+|namaste|good (morning|afternoon|evening))\b"
+TOPIC_WORDS = ["event", "stall", "food", "fee", "register", "venue", "where", "when", "schedule", "contact", "emergency", "medical", "lost"]
+
+
+def _normalize_dates(text: str) -> str:
+    """Turns '9th January', '9 Jan' and 'January 9th' into 'january 9'."""
+    month = r"jan(?:uary)?"
+    text = re.sub(rf"\b([789])(?:st|nd|rd|th)?\s+(?:of\s+)?{month}\b", r"january \1", text, flags=re.IGNORECASE)
+    return re.sub(rf"\b{month}\s+([789])(?:st|nd|rd|th)\b", r"january \1", text, flags=re.IGNORECASE)
+
+
+def _matched_events(text: str, known_events: list[str]) -> list[str]:
+    low = text.lower()
+    return [e for e in known_events if e.lower() in low or _has(low, [e.split("(")[0].strip().lower()])]
+
+
+def _apply_context(message: str, context_event: str | None, known_events: list[str]) -> str:
+    """Fills in the last event for follow-ups such as 'what is its fee?'."""
+    if context_event not in known_events or _matched_events(message, known_events):
+        return message
+    replaced, count = re.subn(r"\b(this|that|the same) (event|one|competition)\b|\bit\b", lambda m: context_event, message, flags=re.IGNORECASE)
+    if count:
+        return replaced
+    follow_up = r"^(and |what about |what is |what are |what.s )?(the |its )?(fees?|venue|timings?|rules|team size|registration|register|where|when)( is| for)?\s*\??$"
+    if re.search(follow_up, message.strip(), flags=re.IGNORECASE):
+        return f"{message.rstrip(' ?')} for {context_event}"
+    return message
+
+
 def _deterministic_intent_parser(message: str, known_events: list[str]) -> tuple[str, dict[str, Any]]:
     msg = re.sub(r"\bcolors\b", "colours", message.strip(), flags=re.IGNORECASE)
+    msg = _normalize_dates(msg)
     low = msg.lower()
+
+    short = len(low.split()) <= 6 and not _has(low, TOPIC_WORDS) and not _matched_events(low, known_events)
+    if short and re.search(GREETING, low):
+        return "smalltalk", {"kind": "greeting"}
+    if short and _has(low, ["thank you", "thank", "bye"]):
+        return "smalltalk", {"kind": "thanks"}
+    if _has(low, ["who are you", "what can you do", "help me"]):
+        return "smalltalk", {"kind": "about"}
 
     category = None
     for cat in ["Culturals", "Sports", "Creo", "Fete", "Food", "Beverages", "Entertainment"]:
@@ -87,6 +125,13 @@ def _deterministic_intent_parser(message: str, known_events: list[str]) -> tuple
 
     if _has(low, ["stall", "food", "biryani", "ice cream", "kulfi", "beverage", "juice", "coffee", "snack", "dosa", "noodles", "chaat", "vr"]):
         return "search_stalls", {"query": msg}
+
+    if matched_events and _has(low, ["rule", "eligibility", "team size", "about", "detail", "objective"]):
+        return "event_info", {"names": matched_events, "asked": "rules" if _has(low, ["rule", "eligibility", "objective"]) else "details"}
+
+    generic = r"\b(how|do|can|i|to|register|registration|for|an|a|the|event|events|what|is|are|fees?|rules|this|that)\b|\W"
+    if not matched_events and not re.sub(generic, "", low):
+        return "smalltalk", {"kind": "which_event"}
 
     if _has(low, ["register", "registration", "fee", "cost", "price", "deadline", "how do i join", "link"]):
         target_ev = matched_events[0].split("(")[0].strip() if matched_events else msg
@@ -144,6 +189,21 @@ def node_execute_tool(state: AgentState) -> AgentState:
     params = state.get("params", {})
     msg = state["user_message"]
     traces = list(state.get("trace", []))
+
+    if intent == "smalltalk":
+        replies = {
+            "greeting": "Hello! I can help with COLOURS 2027 events, fees, venues, stalls and contacts. What would you like to know?",
+            "thanks": "You're welcome. Enjoy COLOURS 2027!",
+            "about": "I'm CHROMA, a read-only guide to COLOURS 2027. Try: 'sports events', 'fee for chess', 'where can I get biryani?'",
+            "which_event": "Which event do you mean? For example: 'register for Chess'.",
+        }
+        return {**state, "tool_used": "none", "retrieval_source": "none", "tool_output": {"found": True, "reply": replies[params["kind"]]}, "card_type": "none", "trace": traces}
+
+    if intent == "event_info":
+        rows = [r for r in search_events()["results"] if r["event_name"] in params["names"]]
+        out = {"found": bool(rows), "results": rows, "asked": params.get("asked")}
+        traces.append(f"Tool Executed: search_events() -> {len(rows)} named event(s).")
+        return {**state, "tool_used": "search_events()", "retrieval_source": "SQLite (events)", "tool_output": out, "card_type": "event", "trace": traces}
 
     if intent == "emergency_help":
         out = get_emergency_contacts()
@@ -243,75 +303,75 @@ def node_validate_and_respond(state: AgentState) -> AgentState:
     sources: list[str] = []
     summary_lines: list[str] = []
 
-    if intent == "emergency_help":
+    if intent == "smalltalk":
+        summary_lines.append(out["reply"])
+
+    elif intent == "emergency_help":
         cards = out["results"]
-        sources = list({c["source"] for c in cards})
-        summary_lines.append("COLOURS 2027 faculty coordinators and support contacts:")
-        for c in cards:
-            summary_lines.append(f"- {c['service_name']}: {c['contact_details']} ({c['location']})")
+        summary_lines.append("Here are the coordinators and support contacts. Medical and security numbers are still awaiting confirmation.")
 
     elif intent == "check_clashes":
         cards = [x for x in [out.get("event_a"), out.get("event_b")] if x]
-        sources = list({c["source"] for c in cards}) if cards else ["Official Portal"]
-        summary_lines.append(out["message"])
+        a, b = cards
+        sample = " (These are sample timings, not the official schedule.)" if a.get("is_sample_data") or b.get("is_sample_data") else ""
+        if out["has_clash"]:
+            summary_lines.append(f"Yes, {a['event_name']} and {b['event_name']} overlap on {a['festival_day']}.{sample}")
+        else:
+            summary_lines.append(f"No, the scheduled times of {a['event_name']} and {b['event_name']} do not overlap. Allow for travel between venues.{sample}")
 
     elif intent == "registration_info":
         cards = out.get("results") or [out["result"]]
-        sources = list({c["source"] for c in cards})
-        summary_lines.append(f"Registration details ({len(cards)} matching event option(s)):")
-        for rec in cards:
-            summary_lines.append(
-                f"- {rec['event_name']} ({rec['category']}): Participation: {rec['team_size']} | Fee: {rec['fee']} | Venue: {rec.get('venue_name', 'Check portal')} | Register at: {rec['official_url']}"
-            )
-        summary_lines.append(f"({out['policy_notice']})")
+        if len(cards) == 1:
+            c = cards[0]
+            summary_lines.append(f"{c['event_name']}: the fee is {c['fee']} ({c['team_size']}). Tap Register to continue on the official website.")
+        else:
+            summary_lines.append(f"I found {len(cards)} matching events. Pick yours and tap Register.")
 
     elif intent == "find_venue":
         cards = out["results"]
-        sources = list({c["source"] for c in cards})
-        summary_lines.append(f"Venue details ({len(cards)} match(es)):")
-        for v in cards:
-            ev_label = f" — Hosts: {v['event_name']} ({v.get('registration_fee', '')})" if v.get("event_name") else ""
-            summary_lines.append(f"- {v['venue_name']}{ev_label}")
+        names = list(dict.fromkeys(v["venue_name"] for v in cards))
+        if len(names) == 1:
+            summary_lines.append(f"The venue is {names[0]}.")
+        else:
+            summary_lines.append(f"I found {len(names)} venues: " + "; ".join(names) + ".")
 
     elif intent == "search_stalls":
         cards = out["results"]
-        sources = list({c["source"] for c in cards})
-        numbers = ", ".join(c["stall_number"].replace("Stall ", "") for c in cards)
-        summary_lines.append(f"{len(cards)} matching stall(s) (sample data). Stall numbers: {numbers}.")
-        if len(cards) > 8:
-            summary_lines.append("Showing the first 8 below.")
+        numbers = ", ".join(c["stall_number"].replace("Stall ", "") for c in cards[:15])
+        more = f" and {len(cards) - 15} more" if len(cards) > 15 else ""
+        summary_lines.append(f"{len(cards)} stall(s) match (sample data). Stall numbers: {numbers}{more}.")
         cards = cards[:8]
 
     elif intent == "get_event_schedule":
         cards = out["results"]
-        sources = list({c["source"] for c in cards})
-        summary_lines.append("Schedule (sample timings, not official):" if any(c.get("is_sample_data") for c in cards) else "Schedule:")
-        for s in cards:
-            summary_lines.append(f"- {s['event_name']} ({s['category']}): {s['festival_day']} ({s['event_date']}) {s['start_time']}-{s['end_time']} at {s['venue_name']}")
+        note = " These are sample timings, not the official schedule." if any(c.get("is_sample_data") for c in cards) else ""
+        summary_lines.append(f"I have timings for {len(cards)} event(s) matching your question.{note}")
+
+    elif intent == "event_info":
+        cards = out["results"]
+        label = " / ".join(c["event_name"] for c in cards)
+        if out["asked"] == "rules":
+            summary_lines.append(f"Detailed rules and eligibility for {label} are not published in my data yet. Please check the event page or ask the arena coordinator.")
+        else:
+            summary_lines.append(f"Here are the details for {label}.")
 
     elif intent in {"search_events", "get_event_details"}:
         cards = [out["result"]] if intent == "get_event_details" else out["results"]
-        sources = list({c["source"] for c in cards})
-        summary_lines.append(f"Confirmed COLOURS 2027 events ({len(cards)} found):")
-        for e in cards:
-            v_txt = f" | Venue: {e['venue_name']}" if e.get("venue_name") else ""
-            summary_lines.append(
-                f"- {e['event_name']} [{e['category']}] — {e['team_size']} | Fee: {e.get('registration_fee', 'Check Portal')}{v_txt}"
-            )
+        kinds = list(dict.fromkeys(c["category"] for c in cards))
+        label = f"{kinds[0]} " if len(kinds) == 1 else ""
+        summary_lines.append(f"There are {len(cards)} {label}event(s). Tap Register on the one you like.")
 
     else:
         rag_hits = out.get("rag_results", [])
-        sql_hits = out.get("sql_results", [])
-        for r in rag_hits:
-            cards.append({"question": r["doc_type"], "answer": r["content"], "source": r["source"], "last_updated": r["last_updated"]})
-            sources.append(r["source"])
-            summary_lines.append(f"- {r['content']} (Source: {r['source']})")
-        if not cards:
-            for f in sql_hits:
-                cards.append(f)
-                sources.append(f["source"])
-                summary_lines.append(f"- {f['question']}: {f['answer']}")
-        sources = list(set(sources))
+        if rag_hits:
+            top = rag_hits[0]
+            text = top["content"].split(" \u2014 ", 1)[-1]
+            cards = [{"question": top["doc_type"], "answer": text, "source": top["source"], "last_updated": top["last_updated"]}]
+        else:
+            cards = out.get("sql_results", [])[:1]
+        summary_lines.append(cards[0]["answer"])
+
+    sources = list({c["source"] for c in cards if c.get("source")})
 
     grounded_text = "\n".join(summary_lines)
 
@@ -351,8 +411,12 @@ def _build_graph():
 CHROMA_GRAPH = _build_graph()
 
 
-def run_chroma_agent(user_message: str, simulate_llm_failure: bool = False) -> ChatResponse:
+def run_chroma_agent(user_message: str, simulate_llm_failure: bool = False, context_event: str | None = None) -> ChatResponse:
     t0 = time.perf_counter()
+    known = _get_confirmed_event_names()
+    user_message = _apply_context(user_message, context_event, known)
+    mentioned = _matched_events(user_message, known)
+    next_context = mentioned[0] if len(mentioned) == 1 else context_event
 
     if simulate_llm_failure:
         latency = round((time.perf_counter() - t0) * 1000, 2)
@@ -385,7 +449,7 @@ def run_chroma_agent(user_message: str, simulate_llm_failure: bool = False) -> C
             }
         )
         _log_query(user_message, cached_copy.intent, cached_copy.tool_used, cached_copy.retrieval_source, "Answered", latency, 1)
-        return cached_copy
+        return cached_copy.model_copy(update={"context_event": next_context})
 
     initial: AgentState = {
         "user_message": user_message,
@@ -408,6 +472,7 @@ def run_chroma_agent(user_message: str, simulate_llm_failure: bool = False) -> C
     status = "Answered" if final["is_verified_answer"] else "Unanswered"
 
     resp = ChatResponse(
+        context_event=next_context,
         answer=final["answer"],
         intent=final["intent"],
         tool_used=final["tool_used"],

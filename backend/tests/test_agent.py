@@ -16,11 +16,11 @@ rebuild_rag_index()
 def test_demo_scenarios_end_to_end():
     r1 = run_chroma_agent("What sports events are available?")
     assert r1.is_verified_answer is True
-    assert "Running" in r1.answer
+    assert any(c["event_name"] == "Running" for c in r1.cards)
 
     r2 = run_chroma_agent("Show me events scheduled on January 8.")
     assert r2.is_verified_answer is True
-    assert "Singing (Solo)" in r2.answer
+    assert any(c["event_name"] == "Singing (Solo)" for c in r2.cards)
 
     r3 = run_chroma_agent("Do Spot Photography and Running overlap on Day 1?")
     assert r3.intent == "check_clashes"
@@ -36,7 +36,7 @@ def test_demo_scenarios_end_to_end():
 
     r6 = run_chroma_agent("How do I register for Singing?")
     assert r6.intent == "registration_info"
-    assert "colours.adityauniversity.in" in r6.answer
+    assert "colours.adityauniversity.in" in r6.cards[0]["official_url"]
 
     r7 = run_chroma_agent("What are the rules for physical college ID and prohibited items?")
     assert r7.is_verified_answer is True

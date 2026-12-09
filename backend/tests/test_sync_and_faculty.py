@@ -46,8 +46,9 @@ def test_scenario_9_faculty_sheet_sync_and_cache_invalidation():
         assert res["invalidated_cache_entries"] >= 1
 
         after = run_chroma_agent("What sports events are available?")
-        assert "Inter-University Basketball Cup" in after.answer
-        assert "Unapproved Secret Concert" not in after.answer
+        names = [c["event_name"] for c in after.cards]
+        assert "Inter-University Basketball Cup" in names
+        assert "Unapproved Secret Concert" not in names
     finally:
         conn = get_connection()
         conn.execute("DELETE FROM events WHERE event_id = 'EVT-99'")

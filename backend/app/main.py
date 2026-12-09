@@ -98,6 +98,7 @@ def database_summary():
 def chat_endpoint(payload: ChatRequest):
     return run_chroma_agent(
         user_message=payload.message,
+        context_event=payload.context_event,
         simulate_llm_failure=payload.simulate_llm_failure,
     )
 

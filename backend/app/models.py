@@ -1,13 +1,15 @@
-﻿from typing import Any, Optional
+from typing import Any, Optional
 from pydantic import BaseModel, Field
 
 
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=500, description="Visitor question about COLOURS 2027")
+    context_event: Optional[str] = Field(default=None, max_length=100, description="Event discussed last, for follow-up questions")
     simulate_llm_failure: bool = Field(default=False, description="Demo toggle to test AI outage static fallback")
 
 
 class ChatResponse(BaseModel):
+    context_event: Optional[str] = None
     answer: str
     intent: str
     tool_used: str

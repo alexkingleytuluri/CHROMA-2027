@@ -1,6 +1,6 @@
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000';
 
-export async function sendChatMessage(message, simulateLlmFailure = false) {
+export async function sendChatMessage(message, simulateLlmFailure = false, contextEvent = null) {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 20000);
 
@@ -11,6 +11,7 @@ export async function sendChatMessage(message, simulateLlmFailure = false) {
       body: JSON.stringify({
         message,
         simulate_llm_failure: simulateLlmFailure,
+        context_event: contextEvent,
       }),
       signal: controller.signal,
     });

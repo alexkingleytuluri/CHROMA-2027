@@ -3,10 +3,8 @@ import {
   Send,
   Sparkles,
   Calendar,
-  MapPin,
-  Store,
-  ClipboardCheck,
-  HelpCircle,
+    Store,
+    HelpCircle,
     Compass,
   Clock,
 } from 'lucide-react';
@@ -19,8 +17,6 @@ const QUICK_REPLIES = [
   { label: 'Creo Events', prompt: 'Show me Creo events', icon: HelpCircle },
   { label: 'Event Schedule', prompt: 'Show me events scheduled on January 8.', icon: Calendar },
   { label: 'Clash Check', prompt: 'Do Spot Photography and Running overlap on Day 1?', icon: Clock },
-  { label: 'Find Venues', prompt: 'Where is the dance competition happening?', icon: MapPin },
-  { label: 'Registration Fees', prompt: 'How do I register for Singing?', icon: ClipboardCheck },
   { label: 'Biryani Stalls', prompt: 'Which stalls sell biryani?', icon: Store },
 ];
 
@@ -40,11 +36,13 @@ export default function ChatWidget({ simulateOutage, onNewTrace, onClose }) {
   ]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
-  const bottomRef = useRef(null);
+  const lastRef = useRef(null);
+  const contextRef = useRef(null);
 
+  // Show the start of the newest message, so long answers are read from the top
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, loading]);
+    lastRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [messages]);
 
   const handleSend = async (textToSend) => {
     const trimmed = (textToSend || '').trim();
@@ -59,7 +57,8 @@ export default function ChatWidget({ simulateOutage, onNewTrace, onClose }) {
     setInput('');
     setLoading(true);
 
-    const response = await sendChatMessage(trimmed, simulateOutage);
+    const response = await sendChatMessage(trimmed, simulateOutage, contextRef.current);
+    contextRef.current = response.context_event || contextRef.current;
     const botMsg = {
       id: `b-${Date.now()}`,
       role: 'assistant',
@@ -97,7 +96,7 @@ export default function ChatWidget({ simulateOutage, onNewTrace, onClose }) {
       </div>
 
       <div className="bg-slate-50 border-b border-slate-200 px-4 py-3">
-        <div className="flex gap-2 overflow-x-auto">
+        <div className="flex flex-wrap gap-2">
           {QUICK_REPLIES.map((item) => {
             const Icon = item.icon;
             return (
@@ -117,10 +116,10 @@ export default function ChatWidget({ simulateOutage, onNewTrace, onClose }) {
       </div>
 
       <div className="p-4 sm:p-5 space-y-4 flex-1 min-h-0 overflow-y-auto bg-slate-50/40">
-        {messages.map((msg) => {
+        {messages.map((msg, index) => {
           const isUser = msg.role === 'user';
           return (
-            <div key={msg.id} className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
+            <div key={msg.id} ref={index === messages.length - 1 ? lastRef : null} className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
               <div
                 className={`max-w-[90%] sm:max-w-[82%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                   isUser
@@ -130,18 +129,7 @@ export default function ChatWidget({ simulateOutage, onNewTrace, onClose }) {
               >
                 <div className="whitespace-pre-line">{msg.answer}</div>
 
-                {!isUser && <ResultCards cardType={msg.card_type} cards={msg.cards} />}
-
-                {!isUser && msg.sources && msg.sources.length > 0 && (
-                  <div className="mt-2.5 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-                    <span>Source: {msg.sources.join(' · ')}</span>
-                    {msg.tool_used && (
-                      <span className="font-mono bg-slate-100 text-slate-600 px-2 py-0.5 rounded">
-                        {msg.tool_used}
-                      </span>
-                    )}
-                  </div>
-                )}
+                {!isUser && msg.card_type !== 'faq' && <ResultCards cardType={msg.card_type} cards={msg.cards} />}
               </div>
             </div>
           );
@@ -150,11 +138,10 @@ export default function ChatWidget({ simulateOutage, onNewTrace, onClose }) {
         {loading && (
           <div className="flex justify-start">
             <div className="bg-white border border-slate-200 rounded-2xl px-4 py-3 text-xs text-slate-500 shadow-sm">
-              Retrieving verified COLOURS 2027 records...
+              Typing...
             </div>
           </div>
         )}
-        <div ref={bottomRef} />
       </div>
 
       <form

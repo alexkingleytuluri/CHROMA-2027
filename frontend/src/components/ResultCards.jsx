@@ -1,15 +1,13 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Calendar,
   Clock,
   MapPin,
   ExternalLink,
   Store,
-  CheckCircle2,
   AlertTriangle,
   Users,
   BookOpen,
-  ShieldCheck,
   IndianRupee,
 } from 'lucide-react';
 
@@ -20,8 +18,33 @@ const CATEGORY_COLORS = {
   Fete: 'bg-sky-100 text-sky-800 border-sky-200',
 };
 
-export default function ResultCards({ cardType, cards }) {
-  if (!cards || cards.length === 0) return null;
+// Demo link: opens the festival homepage until the website team provides a link for each event
+const REGISTER_URL = 'https://colours.adityauniversity.in/';
+
+function RegisterButton({ name }) {
+  return (
+    <a
+      href={REGISTER_URL}
+      target="_blank"
+      rel="noreferrer"
+      aria-label={`Register for ${name}`}
+      className="mt-2.5 flex items-center justify-center gap-1.5 w-full px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 transition"
+    >
+      Register <ExternalLink className="w-3.5 h-3.5" />
+    </a>
+  );
+}
+
+export default function ResultCards({ cardType, cards: allCards }) {
+  const [showAll, setShowAll] = useState(false);
+  if (!allCards || allCards.length === 0) return null;
+  const limit = ['event', 'venue', 'schedule', 'registration'].includes(cardType) ? 3 : allCards.length;
+  const cards = showAll ? allCards : allCards.slice(0, limit);
+  const toggle = allCards.length > limit && (
+    <button type="button" onClick={() => setShowAll(!showAll)} className="mt-2 w-full text-xs font-semibold text-indigo-700 py-1.5">
+      {showAll ? 'Show fewer' : `Show all ${allCards.length}`}
+    </button>
+  );
 
   if (cardType === 'event') {
     return (
@@ -38,7 +61,7 @@ export default function ResultCards({ cardType, cards }) {
                 {ev.category}
               </span>
             </div>
-            <p className="text-xs text-slate-600 mb-2.5">{ev.description}</p>
+            {ev.description?.includes(':') && <p className="text-xs text-slate-600 mb-2.5">{ev.description.split('. ').slice(1).join('. ')}</p>}
             <div className="space-y-1 text-xs text-slate-700 border-t border-slate-100 pt-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5">
@@ -62,13 +85,15 @@ export default function ResultCards({ cardType, cards }) {
                 <div className="flex items-center gap-1.5 text-slate-500">
                   <Calendar className="w-3.5 h-3.5 text-indigo-500" />
                   <span>
-                    {ev.festival_day} ({ev.event_date}) · {ev.start_time} – {ev.end_time}
+                    {ev.festival_day} · {ev.start_time} – {ev.end_time} (sample)
                   </span>
                 </div>
               )}
             </div>
+            <RegisterButton name={ev.event_name} />
           </div>
         ))}
+        {toggle}
       </div>
     );
   }
@@ -105,9 +130,11 @@ export default function ResultCards({ cardType, cards }) {
                   <span>{sch.venue_name}</span>
                 </div>
               </div>
+              <RegisterButton name={sch.event_name} />
             </div>
           ))}
         </div>
+        {toggle}
       </div>
     );
   }
@@ -118,15 +145,11 @@ export default function ResultCards({ cardType, cards }) {
         {cards.map((v, idx) => (
           <div key={`${v.venue_id}-${idx}`} className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
             <div className="font-bold text-slate-900 text-sm">{v.venue_name}</div>
-            <div className="text-xs font-medium text-indigo-700 mb-1.5">{v.campus_zone}</div>
             {v.event_name && (
-              <div className="text-xs bg-slate-100 text-slate-800 px-2.5 py-1 rounded-md mb-2">
-                Event: <strong>{v.event_name}</strong> {v.registration_fee ? `(${v.registration_fee})` : ''}
+              <div className="text-xs text-slate-700 mt-1.5">
+                <strong>{v.event_name}</strong> {v.registration_fee ? `· ${v.registration_fee}` : ''}
               </div>
             )}
-            <p className="text-xs text-slate-600 mb-2.5">
-              <strong>Landmark:</strong> {v.landmark}
-            </p>
             {v.map_url && (
               <a
                 href={v.map_url}
@@ -139,8 +162,10 @@ export default function ResultCards({ cardType, cards }) {
                 <ExternalLink className="w-3 h-3" />
               </a>
             )}
+            {v.event_name && <RegisterButton name={v.event_name} />}
           </div>
         ))}
+        {toggle}
       </div>
     );
   }
@@ -178,58 +203,16 @@ export default function ResultCards({ cardType, cards }) {
 
   if (cardType === 'registration') {
     return (
-      <div className="space-y-3 mt-3">
-        {cards.map((reg) => {
-          const steps = (reg.checklist || '').split('|').map((s) => s.trim()).filter(Boolean);
-          return (
-            <div key={reg.reg_id} className="bg-white border border-emerald-200 rounded-xl p-4 shadow-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                <h4 className="font-bold text-slate-900 text-sm">{reg.event_name} — Registration Guide</h4>
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  Read-Only Redirect
-                </span>
-              </div>
-              <p className="text-xs text-slate-700 mb-2">{reg.procedure}</p>
-              <div className="grid grid-cols-1 grid-cols-1 gap-2 bg-slate-50 p-2.5 rounded-lg text-xs mb-2.5">
-                <div>
-                  <span className="text-slate-500 block">Participation</span>
-                  <strong className="text-slate-800">{reg.team_size}</strong>
-                </div>
-                <div>
-                  <span className="text-slate-500 block">Official Fee</span>
-                  <strong className="text-indigo-700">{reg.fee}</strong>
-                </div>
-                <div>
-                  <span className="text-slate-500 block">Venue</span>
-                  <strong className="text-slate-800">{reg.venue_name || 'See Official Portal'}</strong>
-                </div>
-              </div>
-              {steps.length > 0 && (
-                <div className="mb-3">
-                  <div className="text-xs font-semibold text-slate-800 mb-1">Checklist:</div>
-                  <ul className="space-y-1">
-                    {steps.map((step, i) => (
-                      <li key={i} className="flex items-center gap-1.5 text-xs text-slate-700">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        <span>{step}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              <a
-                href={reg.official_url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 transition"
-              >
-                <span>Register on colours.adityauniversity.in</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            </div>
-          );
-        })}
+      <div className="space-y-2.5 mt-3">
+        {cards.map((reg) => (
+          <div key={reg.reg_id} className="bg-white border border-emerald-200 rounded-xl p-3.5 shadow-sm text-xs text-slate-700">
+            <div className="font-bold text-slate-900 text-sm mb-1">{reg.event_name}</div>
+            <div>{reg.team_size} · <strong className="text-indigo-700">{reg.fee}</strong></div>
+            <div>{reg.venue_name}</div>
+            <RegisterButton name={reg.event_name} />
+          </div>
+        ))}
+        {toggle}
       </div>
     );
   }
