@@ -32,7 +32,7 @@ def test_demo_scenarios_end_to_end():
 
     r5 = run_chroma_agent("Which stalls have food items?")
     assert r5.intent == "search_stalls"
-    assert "Stall 1" in r5.answer
+    assert "Stall numbers" in r5.answer
 
     r6 = run_chroma_agent("How do I register for Singing?")
     assert r6.intent == "registration_info"

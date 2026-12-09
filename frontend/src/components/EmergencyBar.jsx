@@ -20,7 +20,7 @@ export default function EmergencyBar({ forceOpen = false }) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-rose-800 text-sm font-semibold">
             <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0" />
-            <span>Emergency, Medical & Help Desk Support (Verified Deterministic Directory)</span>
+            <span>Emergency, Medical & Help Desk Support</span>
           </div>
           <button
             type="button"

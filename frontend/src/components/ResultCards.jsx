@@ -25,7 +25,7 @@ export default function ResultCards({ cardType, cards }) {
 
   if (cardType === 'event') {
     return (
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
+      <div className="grid grid-cols-1  gap-3 mt-3">
         {cards.map((ev, idx) => (
           <div key={ev.event_id || idx} className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
             <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -82,7 +82,7 @@ export default function ResultCards({ cardType, cards }) {
             <span>Read-only schedule comparison: CHROMA does not make participation choices or estimate travel times.</span>
           </div>
         )}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1  gap-3">
           {cards.map((sch, idx) => (
             <div key={sch.schedule_id || idx} className="bg-white border border-indigo-100 rounded-xl p-3.5 shadow-sm">
               <div className="flex items-center justify-between mb-1">
@@ -114,7 +114,7 @@ export default function ResultCards({ cardType, cards }) {
 
   if (cardType === 'venue') {
     return (
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
+      <div className="grid grid-cols-1  gap-3 mt-3">
         {cards.map((v, idx) => (
           <div key={`${v.venue_id}-${idx}`} className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
             <div className="font-bold text-slate-900 text-sm">{v.venue_name}</div>
@@ -135,7 +135,7 @@ export default function ResultCards({ cardType, cards }) {
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-800"
               >
                 <MapPin className="w-3.5 h-3.5" />
-                <span>Open Verified Map Pin</span>
+                <span>Open map</span>
                 <ExternalLink className="w-3 h-3" />
               </a>
             )}
@@ -148,7 +148,7 @@ export default function ResultCards({ cardType, cards }) {
   if (cardType === 'stall') {
     return (
       <div className="space-y-2 mt-3">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1  gap-3">
           {cards.map((st) => (
             <div key={st.stall_id} className="bg-white border border-amber-200 rounded-xl p-3.5 shadow-sm">
               <div className="flex items-center justify-between gap-2 mb-1">
@@ -191,7 +191,7 @@ export default function ResultCards({ cardType, cards }) {
                 </span>
               </div>
               <p className="text-xs text-slate-700 mb-2">{reg.procedure}</p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-lg text-xs mb-2.5">
+              <div className="grid grid-cols-1 grid-cols-1 gap-2 bg-slate-50 p-2.5 rounded-lg text-xs mb-2.5">
                 <div>
                   <span className="text-slate-500 block">Participation</span>
                   <strong className="text-slate-800">{reg.team_size}</strong>
@@ -255,7 +255,7 @@ export default function ResultCards({ cardType, cards }) {
 
   if (cardType === 'static_fallback') {
     return (
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+      <div className="grid grid-cols-1  gap-3 mt-3">
         {cards.map((item, idx) => (
           <div key={idx} className="bg-amber-50 border border-amber-200 rounded-xl p-3.5">
             <div className="font-bold text-amber-950 text-sm mb-1">{item.title}</div>
@@ -279,15 +279,17 @@ export default function ResultCards({ cardType, cards }) {
 
   if (cardType === 'emergency') {
     return (
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
+      <div className="grid grid-cols-1  gap-3 mt-3">
         {cards.map((c) => {
-          const isPhone = /^\d{10}$/.test((c.contact_details || '').trim());
+          const value = (c.contact_details || '').trim();
+          const isPhone = /^\d{10}$/.test(value);
+          const href = isPhone ? `tel:${value}` : value.includes('@') ? `mailto:${value}` : undefined;
           return (
             <div key={c.contact_id} className="bg-rose-50/70 border border-rose-200 rounded-xl p-3.5 shadow-sm">
               <div className="font-bold text-rose-950 text-sm mb-1">{c.service_name}</div>
               <div className="text-xs text-slate-700 mb-2">{c.location}</div>
               <a
-                href={isPhone ? `tel:${c.contact_details}` : `mailto:${c.contact_details}`}
+                href={href}
                 className="inline-flex items-center gap-1.5 text-xs font-bold text-rose-700 bg-white border border-rose-200 px-2.5 py-1 rounded-lg hover:bg-rose-100 transition"
               >
                 <span>{c.contact_details}</span>

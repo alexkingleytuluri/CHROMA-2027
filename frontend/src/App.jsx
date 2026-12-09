@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   CalendarDays,
   MapPin,
-  ShieldCheck,
   ExternalLink,
   Lock,
 } from 'lucide-react';
@@ -12,7 +11,7 @@ import FacultyPanel from './components/FacultyPanel';
 
 export default function App() {
   const [simulateOutage, setSimulateOutage] = useState(false);
-  const [forceEmergencyOpen, setForceEmergencyOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const [facultyOpen, setFacultyOpen] = useState(false);
   const [sessionTraces, setSessionTraces] = useState([]);
 
@@ -23,7 +22,7 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       {/* Permanent Deterministic Emergency & Arena Coordinators Bar */}
-      <EmergencyBar forceOpen={forceEmergencyOpen} />
+      <EmergencyBar />
 
       {/* Authenticated Faculty & Dean Diagnostics Panel */}
       <FacultyPanel
@@ -41,7 +40,7 @@ export default function App() {
                 COLOURS 2027
               </h1>
               <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200">
-                32 Official Events Synced · colours.adityauniversity.in
+                Demo page · not the official website
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600 mt-1">
@@ -92,26 +91,21 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-6 space-y-5">
-        <div className="bg-indigo-50/70 border border-indigo-100 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-indigo-950">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-indigo-600 shrink-0" />
-            <span>
-              <strong>Governance Policy:</strong> Read-only festival guide. CHROMA never collects student personal data, submits registrations, or processes payments.
-            </span>
-          </div>
-          <span className="text-[11px] font-medium text-indigo-700">
-            Categories: Culturals · Sports · Creo · Fete
-          </span>
-        </div>
-
-        <ChatWidget
-          simulateOutage={simulateOutage}
-          onOpenEmergency={() => setForceEmergencyOpen(true)}
-          onNewTrace={handleNewTrace}
-        />
+      {/* Placeholder host page: the chat floats over it the way it would on the festival site */}
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-10 text-center">
+        <h2 className="text-3xl font-extrabold text-slate-900">CHROMA chat widget demo</h2>
+        <p className="mt-3 text-sm text-slate-600">Open the chat button in the bottom-right corner.</p>
       </main>
+
+      {/* Stays mounted so the conversation survives closing the window */}
+      <div className={`${chatOpen ? 'flex' : 'hidden'} fixed z-50 inset-0 sm:inset-auto sm:right-5 sm:bottom-5 sm:w-[400px] sm:h-[min(640px,calc(100vh-40px))] flex-col`}>
+        <ChatWidget simulateOutage={simulateOutage} onNewTrace={handleNewTrace} onClose={() => setChatOpen(false)} />
+      </div>
+      {!chatOpen && (
+        <button type="button" onClick={() => setChatOpen(true)} className="fixed z-50 right-5 bottom-5 rounded-full px-5 py-4 text-sm font-bold text-white shadow-xl bg-gradient-to-r from-indigo-700 via-purple-700 to-fuchsia-600">
+          Ask CHROMA
+        </button>
+      )}
 
       <footer className="border-t border-slate-200 bg-white py-3 px-4 text-center text-[11px] text-slate-500">
         CHROMA 2027 Prototype · Intelligent Digital Companion for COLOURS 2027 (Aditya University)

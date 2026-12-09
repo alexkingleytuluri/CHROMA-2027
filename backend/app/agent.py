@@ -47,6 +47,11 @@ def _get_confirmed_event_names() -> list[str]:
     return [r["event_name"] for r in rows]
 
 
+def _has(text: str, words: list[str]) -> bool:
+    """Whole-word match (plural allowed), so 'phone' does not fire inside other words."""
+    return any(re.search(rf"\b{re.escape(w.strip())}s?\b", text) for w in words)
+
+
 def _deterministic_intent_parser(message: str, known_events: list[str]) -> tuple[str, dict[str, Any]]:
     msg = re.sub(r"\bcolors\b", "colours", message.strip(), flags=re.IGNORECASE)
     low = msg.lower()
@@ -70,33 +75,35 @@ def _deterministic_intent_parser(message: str, known_events: list[str]) -> tuple
             if ev not in matched_events:
                 matched_events.append(ev)
 
-    if any(k in low for k in ["emergency", "first aid", "medical", "security", "lost", "women", "help desk", "coordinator", "phone", "contact"]):
+    if _has(low, ["emergency", "first aid", "medical", "doctor", "ambulance", "security", "lost", "help desk", "coordinator", "phone number", "contact"]):
         return "emergency_help", {}
 
-    if any(k in low for k in ["overlap", "clash", "same time", "both", "can i participate in"]):
-        ev_a = matched_events[0] if len(matched_events) >= 1 else "Spot Photography"
-        ev_b = matched_events[1] if len(matched_events) >= 2 else "Running"
-        return "check_clashes", {"event_a": ev_a, "event_b": ev_b}
+    if _has(low, ["overlap", "clash", "same time"]) or (len(matched_events) >= 2 and _has(low, ["both", "participate"])):
+        ordered = sorted(matched_events, key=lambda e: low.find(e.split("(")[0].strip().lower()))
+        return "check_clashes", {"event_a": ordered[0] if ordered else None, "event_b": ordered[1] if len(ordered) > 1 else None}
 
-    if any(k in low for k in ["register", "registration", "fee", "fees", "cost", "price", "deadline", "how do i join", "link"]):
+    if _has(low, ["prize", "parking", "accommodation"]):
+        return "search_faqs", {"query": msg}
+
+    if _has(low, ["stall", "food", "biryani", "ice cream", "kulfi", "beverage", "juice", "coffee", "snack", "dosa", "noodles", "chaat", "vr"]):
+        return "search_stalls", {"query": msg}
+
+    if _has(low, ["register", "registration", "fee", "cost", "price", "deadline", "how do i join", "link"]):
         target_ev = matched_events[0].split("(")[0].strip() if matched_events else msg
         return "registration_info", {"event_name": target_ev}
 
-    if any(k in low for k in ["where", "venue", "location", "auditorium", "ground", "bhavan", "room", "landmark", "map"]):
+    if _has(low, ["where", "venue", "location", "auditorium", "ground", "bhavan", "room", "landmark", "map"]):
         target_q = matched_events[0].split("(")[0].strip() if matched_events else msg
         return "find_venue", {"query": target_q}
 
-    if any(k in low for k in ["stall", "food", "biryani", "beverage", "coffee", "snack", "gaming", "vr", "fete"]):
-        return "search_stalls", {
-            "query": None if category in {"Food", "Beverages", "Entertainment", "Fete"} else msg,
-            "category": category if category in {"Food", "Beverages", "Entertainment"} else None,
-        }
-
-    if any(k in low for k in ["schedule", "timing", "when", "january", "jan ", "day 1", "day 2", "day 3"]):
+    wants_time = _has(low, ["schedule", "timing", "when", "start", "january", "jan", "day 1", "day 2", "day 3"])
+    if wants_time and (matched_events or festival_date or _has(low, ["schedule", "timing"])):
         return "get_event_schedule", {
             "event_name": matched_events[0].split("(")[0].strip() if matched_events else None,
             "festival_date": festival_date,
         }
+    if wants_time:
+        return "search_faqs", {"query": msg}
 
     if any(k in low for k in ["eligibility", "team size", "objective", "details about"]):
         target_ev = matched_events[0] if matched_events else msg
@@ -144,8 +151,8 @@ def node_execute_tool(state: AgentState) -> AgentState:
         return {**state, "tool_used": "get_emergency_contacts()", "retrieval_source": "SQLite (help_contacts)", "tool_output": out, "card_type": "emergency", "trace": traces}
 
     if intent == "check_clashes":
-        ev_a = params.get("event_a") or "Spot Photography"
-        ev_b = params.get("event_b") or "Running"
+        ev_a = params.get("event_a")
+        ev_b = params.get("event_b")
         out = check_event_clashes(ev_a, ev_b)
         traces.append(f"Tool Executed: check_event_clashes('{ev_a}', '{ev_b}') -> status={out['status']}, has_clash={out['has_clash']}.")
         return {**state, "tool_used": "check_event_clashes()", "retrieval_source": "SQLite (schedules + events)", "tool_output": out, "card_type": "clash", "trace": traces}
@@ -239,7 +246,7 @@ def node_validate_and_respond(state: AgentState) -> AgentState:
     if intent == "emergency_help":
         cards = out["results"]
         sources = list({c["source"] for c in cards})
-        summary_lines.append("Here are the verified COLOURS 2027 Arena Faculty Coordinators and campus support contacts:")
+        summary_lines.append("COLOURS 2027 faculty coordinators and support contacts:")
         for c in cards:
             summary_lines.append(f"- {c['service_name']}: {c['contact_details']} ({c['location']})")
 
@@ -251,7 +258,7 @@ def node_validate_and_respond(state: AgentState) -> AgentState:
     elif intent == "registration_info":
         cards = out.get("results") or [out["result"]]
         sources = list({c["source"] for c in cards})
-        summary_lines.append(f"Official registration details ({len(cards)} matching event option(s)):")
+        summary_lines.append(f"Registration details ({len(cards)} matching event option(s)):")
         for rec in cards:
             summary_lines.append(
                 f"- {rec['event_name']} ({rec['category']}): Participation: {rec['team_size']} | Fee: {rec['fee']} | Venue: {rec.get('venue_name', 'Check portal')} | Register at: {rec['official_url']}"
@@ -261,22 +268,24 @@ def node_validate_and_respond(state: AgentState) -> AgentState:
     elif intent == "find_venue":
         cards = out["results"]
         sources = list({c["source"] for c in cards})
-        summary_lines.append(f"Verified campus venue details ({len(cards)} match(es)):")
+        summary_lines.append(f"Venue details ({len(cards)} match(es)):")
         for v in cards:
             ev_label = f" — Hosts: {v['event_name']} ({v.get('registration_fee', '')})" if v.get("event_name") else ""
-            summary_lines.append(f"- {v['venue_name']}{ev_label} | {v['landmark']}")
+            summary_lines.append(f"- {v['venue_name']}{ev_label}")
 
     elif intent == "search_stalls":
         cards = out["results"]
         sources = list({c["source"] for c in cards})
-        summary_lines.append(f"Found {len(cards)} stall(s) in the static festival directory:")
-        for s in cards:
-            summary_lines.append(f"- {s['stall_number']} ({s['stall_name']} - {s['category']}): {s['listed_items']} | {s['landmark']}")
+        numbers = ", ".join(c["stall_number"].replace("Stall ", "") for c in cards)
+        summary_lines.append(f"{len(cards)} matching stall(s) (sample data). Stall numbers: {numbers}.")
+        if len(cards) > 8:
+            summary_lines.append("Showing the first 8 below.")
+        cards = cards[:8]
 
     elif intent == "get_event_schedule":
         cards = out["results"]
         sources = list({c["source"] for c in cards})
-        summary_lines.append("Schedule slots:")
+        summary_lines.append("Schedule (sample timings, not official):" if any(c.get("is_sample_data") for c in cards) else "Schedule:")
         for s in cards:
             summary_lines.append(f"- {s['event_name']} ({s['category']}): {s['festival_day']} ({s['event_date']}) {s['start_time']}-{s['end_time']} at {s['venue_name']}")
 

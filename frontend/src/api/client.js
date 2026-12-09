@@ -53,7 +53,7 @@ export async function sendChatMessage(message, simulateLlmFailure = false) {
 
 export async function fetchHealthStatus() {
   try {
-    const res = await fetch(`${API_BASE}/api/health`);
+    const res = await fetch(`${API_BASE}/health`);
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -63,10 +63,10 @@ export async function fetchHealthStatus() {
 
 export async function fetchEmergencyContacts() {
   try {
-    const res = await fetch(`${API_BASE}/api/emergency`);
+    const res = await fetch(`${API_BASE}/api/emergency-contacts`);
     if (!res.ok) return [];
     const data = await res.json();
-    return data.contacts || [];
+    return data.results || [];
   } catch {
     return [];
   }
@@ -95,7 +95,7 @@ export async function fetchFacultyAnalytics(pin) {
 
 export async function triggerFacultySheetSync(pin, payload) {
   try {
-    const res = await fetch(`${API_BASE}/api/faculty/sync`, {
+    const res = await fetch(`${API_BASE}/api/faculty/sync-now`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

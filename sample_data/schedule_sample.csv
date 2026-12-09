@@ -1,6 +1,6 @@
-﻿schedule_id,event_id,festival_day,event_date,start_time,end_time,venue_id,status,last_updated,source,updated_by
-SCH-01,EVT-01,Day 1,2027-01-07,14:00,17:00,VEN-01,Confirmed,2026-12-07 10:00,[SAMPLE DEMO DATA] Schedule Sheet,Demo Organizer
-SCH-02,EVT-02,Day 1,2027-01-07,09:30,11:30,VEN-02,Confirmed,2026-12-07 10:00,[SAMPLE DEMO DATA] Schedule Sheet,Demo Organizer
-SCH-03,EVT-03,Day 1,2027-01-07,10:30,13:30,VEN-03,Confirmed,2026-12-07 10:00,[SAMPLE DEMO DATA] Schedule Sheet,Demo Organizer
-SCH-04,EVT-04,Day 2,2027-01-08,10:00,13:00,VEN-01,Confirmed,2026-12-07 10:00,[SAMPLE DEMO DATA] Schedule Sheet,Demo Organizer
-SCH-05,EVT-05,Day 3,2027-01-09,16:30,19:30,VEN-01,Confirmed,2026-12-07 10:00,[SAMPLE DEMO DATA] Schedule Sheet,Demo Organizer
+schedule_id,event_id,festival_day,event_date,start_time,end_time,venue_id,status,last_updated,source,updated_by
+SCH-01,DEMO-01,Day 1,2027-01-07,14:00,17:00,VEN-01,Confirmed,2026-12-07 10:00,[SAMPLE DEMO DATA] Schedule Sheet,Demo Organizer
+SCH-02,DEMO-02,Day 1,2027-01-07,09:30,11:30,VEN-02,Confirmed,2026-12-07 10:00,[SAMPLE DEMO DATA] Schedule Sheet,Demo Organizer
+SCH-03,DEMO-03,Day 1,2027-01-07,10:30,13:30,VEN-03,Confirmed,2026-12-07 10:00,[SAMPLE DEMO DATA] Schedule Sheet,Demo Organizer
+SCH-04,DEMO-04,Day 2,2027-01-08,10:00,13:00,VEN-01,Confirmed,2026-12-07 10:00,[SAMPLE DEMO DATA] Schedule Sheet,Demo Organizer
+SCH-05,DEMO-05,Day 3,2027-01-09,16:30,19:30,VEN-01,Confirmed,2026-12-07 10:00,[SAMPLE DEMO DATA] Schedule Sheet,Demo Organizer

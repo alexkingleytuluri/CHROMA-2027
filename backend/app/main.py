@@ -60,7 +60,7 @@ app.add_middleware(
 
 
 def verify_faculty_pin(x_faculty_pin: Optional[str] = Header(default=None)) -> str:
-    if not x_faculty_pin or x_faculty_pin.strip() != settings.faculty_diagnostics_pin:
+    if not settings.faculty_diagnostics_pin or not x_faculty_pin or x_faculty_pin.strip() != settings.faculty_diagnostics_pin:
         raise HTTPException(status_code=401, detail="Unauthorized: Invalid Faculty/Dean Diagnostics PIN.")
     return x_faculty_pin
 

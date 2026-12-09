@@ -55,7 +55,7 @@ export default function FacultyPanel({ isOpen, onClose, sessionTraces }) {
       setPinInput('');
       await loadAnalytics(pinInput);
     } else {
-      setAuthError('Invalid PIN. Use dean2027 for the authorized demonstration.');
+      setAuthError('Invalid PIN.');
     }
   };
 
@@ -114,7 +114,7 @@ export default function FacultyPanel({ isOpen, onClose, sessionTraces }) {
               type="password"
               value={pinInput}
               onChange={(e) => setPinInput(e.target.value)}
-              placeholder="Enter PIN (dean2027)"
+              placeholder="Enter faculty PIN"
               className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-400"
             />
             <button

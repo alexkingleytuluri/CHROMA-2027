@@ -1,0 +1,59 @@
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from fastapi.testclient import TestClient
+
+from app.agent import run_chroma_agent
+from app.database import init_database
+from app.main import app
+from app.sheets_sync import sync_csv_text_to_table
+from app.tools import get_event_details, search_stalls
+
+init_database()
+
+
+def numbers(query):
+    return [int(s["stall_number"].split()[1]) for s in search_stalls(query)["results"]]
+
+
+def test_sample_stalls():
+    assert numbers("Which stalls sell biryani?") == [3, 42, 63, 88, 121]
+    assert numbers("Where can I get ice cream?") == [2, 58, 66]
+    assert numbers("What can I find at Stall 25?") == [25]
+    assert numbers("Where is stall 999?") == []
+
+
+def test_clash_is_a_real_answer_with_cards():
+    r = run_chroma_agent("Do Spot Photography and 200m Running overlap on Day 1?")
+    assert r.is_verified_answer and len(r.cards) == 2 and "sample timings" in r.answer
+
+
+def test_unknown_events_are_not_swapped_for_other_events():
+    r = run_chroma_agent("Do Quiz and Robo Race clash?")
+    assert not r.is_verified_answer and "Spot Photography" not in r.answer
+
+
+def test_phone_photography_is_not_an_emergency():
+    assert run_chroma_agent("When does the phone photography contest start?").intent != "emergency_help"
+
+
+def test_frontend_addresses_exist():
+    client = TestClient(app)
+    js = (Path(__file__).resolve().parents[2] / "frontend/src/api/client.js").read_text(encoding="utf-8")
+    assert "/api/emergency-contacts" in js and "/api/faculty/sync-now" in js
+    assert client.get("/api/emergency-contacts").json()["results"]
+
+
+def test_pending_row_is_unpublished():
+    header = "event_id,event_name,category,description,status\n"
+    try:
+        sync_csv_text_to_table(header + "EVT-31,Mehandi,Creo,x,Pending\n", "events", "test")
+        assert not get_event_details("Mehandi")["found"]
+    finally:
+        from app.database import get_connection
+        conn = get_connection()
+        conn.execute("UPDATE events SET status = 'Confirmed' WHERE event_id = 'EVT-31'")
+        conn.commit()
+        conn.close()

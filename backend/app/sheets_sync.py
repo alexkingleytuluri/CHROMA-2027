@@ -40,6 +40,7 @@ def sync_csv_text_to_table(csv_text: str, target_table: str, source_label: str) 
     seen_ids: set[str] = set()
     valid_rows: list[tuple[Any, ...]] = []
     rejected_count = 0
+    withdrawn: list[str] = []
 
     if target_table == "events":
         required = {"event_id", "event_name", "category", "description", "status"}
@@ -50,6 +51,8 @@ def sync_csv_text_to_table(csv_text: str, target_table: str, source_label: str) 
             row = {k.strip(): (v or "").strip() for k, v in raw.items() if k}
             eid = row.get("event_id", "")
             status = row.get("status", "")
+            if eid and status.lower() == "pending":
+                withdrawn.append(eid)
             if not eid or not row.get("event_name") or eid in seen_ids or status.lower() != "confirmed":
                 rejected_count += 1
                 continue
@@ -71,7 +74,7 @@ def sync_csv_text_to_table(csv_text: str, target_table: str, source_label: str) 
                 0 if "google" in source_label.lower() else 1,
             ))
 
-        if not valid_rows:
+        if not valid_rows and not withdrawn:
             raise ValueError("No valid 'Confirmed' event rows found; keeping previous dataset.")
 
         conn = get_connection()
@@ -114,6 +117,8 @@ def sync_csv_text_to_table(csv_text: str, target_table: str, source_label: str) 
             row = {k.strip(): (v or "").strip() for k, v in raw.items() if k}
             sid = row.get("stall_id", "")
             status = row.get("status", "")
+            if sid and status.lower() == "pending":
+                withdrawn.append(sid)
             if not sid or not row.get("stall_number") or not row.get("listed_items") or sid in seen_ids or status.lower() != "confirmed":
                 rejected_count += 1
                 continue
@@ -133,7 +138,7 @@ def sync_csv_text_to_table(csv_text: str, target_table: str, source_label: str) 
                 0 if "google" in source_label.lower() else 1,
             ))
 
-        if not valid_rows:
+        if not valid_rows and not withdrawn:
             raise ValueError("No valid 'Confirmed' stall rows found; keeping previous dataset.")
 
         conn = get_connection()
@@ -173,6 +178,8 @@ def sync_csv_text_to_table(csv_text: str, target_table: str, source_label: str) 
             row = {k.strip(): (v or "").strip() for k, v in raw.items() if k}
             fid = row.get("faq_id", "")
             status = row.get("status", "")
+            if fid and status.lower() == "pending":
+                withdrawn.append(fid)
             if not fid or not row.get("question") or not row.get("answer") or fid in seen_ids or status.lower() != "confirmed":
                 rejected_count += 1
                 continue
@@ -189,7 +196,7 @@ def sync_csv_text_to_table(csv_text: str, target_table: str, source_label: str) 
                 0 if "google" in source_label.lower() else 1,
             ))
 
-        if not valid_rows:
+        if not valid_rows and not withdrawn:
             raise ValueError("No valid 'Confirmed' FAQ rows found; keeping previous dataset.")
 
         conn = get_connection()
@@ -219,6 +226,14 @@ def sync_csv_text_to_table(csv_text: str, target_table: str, source_label: str) 
         rebuild_rag_index()
     else:
         raise ValueError(f"Unsupported sync target table: {target_table}")
+
+    id_column = {"events": "event_id", "stalls": "stall_id", "faqs": "faq_id"}[target_table]
+    conn = get_connection()
+    conn.executemany(f"UPDATE {target_table} SET status = 'Pending' WHERE {id_column} = ?", [(i,) for i in withdrawn])
+    conn.commit()
+    conn.close()
+    if target_table == "faqs":
+        rebuild_rag_index()
 
     cleared_cache = query_cache.invalidate_all()
     conn = get_connection()

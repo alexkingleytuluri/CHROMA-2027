@@ -190,6 +190,9 @@ def _time_to_minutes(hhmm: str) -> int:
 
 def check_event_clashes(event_a: str, event_b: str) -> dict[str, Any]:
     """Tool 4: Multi-event read-only clash checker."""
+    if not event_a or not event_b:
+        return {"tool": "check_event_clashes", "status": "incomplete_data", "has_clash": None, "event_a": None, "event_b": None,
+                "message": "I could not identify two events from the festival list. Please give both exact event names."}
     sched_a = get_event_schedule(event_name=event_a)
     sched_b = get_event_schedule(event_name=event_b)
 
@@ -236,8 +239,12 @@ def check_event_clashes(event_a: str, event_b: str) -> dict[str, Any]:
             f"and '{rec_b['event_name']}' is on {rec_b['festival_day']} ({rec_b['event_date']})."
         )
 
+    if rec_a.get("is_sample_data") or rec_b.get("is_sample_data"):
+        warning_msg += " Note: these are sample timings, not the official schedule."
+
     return {
         "tool": "check_event_clashes",
+        "found": True,
         "status": "compared",
         "has_clash": overlap,
         "event_a": rec_a,
@@ -289,57 +296,40 @@ def find_venue(query: str) -> dict[str, Any]:
     }
 
 
+def _words(text: str) -> set[str]:
+    return {w[:-1] if len(w) > 3 and w.endswith("s") else w for w in re.findall(r"[a-z0-9]+", text.lower())}
+
+
 def search_stalls(query: Optional[str] = None, category: Optional[str] = None) -> dict[str, Any]:
-    """Tool 6: Search static stall directory by stall number, name, category, or listed items."""
+    """Tool 6: Search the static stall directory by number, category or whole words in the item list."""
     conn = get_connection()
-    params: list[Any] = []
-    sql = "SELECT * FROM stalls WHERE status = 'Confirmed'"
-
-    if category:
-        sql += " AND lower(category) = ?"
-        params.append(category.strip().lower())
-
-    if query:
-        q = _normalize_query(query).lower()
-        num_match = re.search(r"\bstall\s*#?\s*(\d+)\b", q)
-        if num_match:
-            exact_stall = f"stall {num_match.group(1)}"
-            exact_rows = conn.execute(
-                "SELECT * FROM stalls WHERE status = 'Confirmed' AND lower(stall_number) = ?",
-                (exact_stall,),
-            ).fetchall()
-            if exact_rows:
-                conn.close()
-                results = [dict(r) for r in exact_rows]
-                return {
-                    "tool": "search_stalls",
-                    "found": True,
-                    "count": len(results),
-                    "results": results,
-                    "note": "Static organizer-provided stall directory (no live inventory or stock tracking).",
-                }
-
-        stop_words = {"which", "stalls", "stall", "have", "sell", "find", "where", "is", "the", "for", "what", "can", "i", "get", "at", "items", "show", "all", "are", "there"}
-        keywords = [w for w in re.findall(r"\w+", q) if len(w) > 1 and w not in stop_words]
-        if keywords:
-            clauses = " OR ".join(
-                ["lower(stall_number) = ? OR lower(stall_name) LIKE ? OR lower(category) LIKE ? OR lower(listed_items) LIKE ? OR lower(campus_zone) LIKE ?" for _ in keywords]
-            )
-            for kw in keywords:
-                lk = f"%{kw}%"
-                params.extend([kw, lk, lk, lk, lk])
-            sql += f" AND ({clauses})"
-
-    sql += " ORDER BY stall_id ASC"
-    rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
+    rows = [dict(r) for r in conn.execute("SELECT * FROM stalls WHERE status = 'Confirmed'").fetchall()]
     conn.close()
+    rows.sort(key=lambda r: int(re.sub(r"\D", "", r["stall_number"]) or 0))
+
+    q = _normalize_query(query or "").lower()
+    number = re.search(r"\bstall\s*(?:no\.?|number)?\s*#?\s*(\d+)\b", q)
+    if number:
+        rows = [r for r in rows if r["stall_number"].lower() == f"stall {number.group(1)}"]
+    else:
+        stop = _words("which what where who is are the a an any for of in at to do does can i me we have has having sell selling "
+                      "serve serving offer offering get buy eat find show list all there stall item some please available colours 2027 fete near")
+        terms = _words(q) - stop
+        for name in ("food", "beverage", "entertainment", "bazaar"):
+            if name in terms:
+                category = category or {"beverage": "Beverages"}.get(name, name.title())
+                terms.discard(name)
+        if category:
+            rows = [r for r in rows if r["category"].lower() == category.strip().lower()]
+        if terms:
+            rows = [r for r in rows if terms <= _words(f"{r['stall_name']} {r['listed_items']}")]
 
     return {
         "tool": "search_stalls",
         "found": len(rows) > 0,
         "count": len(rows),
         "results": rows,
-        "note": "Static organizer-provided stall directory (no live inventory or stock tracking).",
+        "note": "Static stall directory (no live inventory or stock tracking).",
     }
 
 

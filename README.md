@@ -2,7 +2,7 @@
 
 **CHROMA 2027** is a standalone, read-only Agentic AI prototype built for **COLOURS 2027** (January 7–9, 2027) at **Aditya University, Surampalem**. It answers student and visitor questions about festival events, schedules, multi-event clashes, campus venues, food/activity stalls, registration rules, and emergency contacts strictly from verified organizer records.
 
-> **Prototype Notice:** All records bundled in `sample_data/` and seeded into SQLite are explicitly labeled `[SAMPLE DEMO DATA]` and represent a standalone local demonstration—not an active live deployment.
+> **Prototype Notice:** Events, fees, venues and coordinators were typed from screenshots of the official website (8 Dec 2026). Schedules and stalls are sample data. This is a local demonstration, not a live deployment.
 
 ## Architecture & Governance Guardrails
 * **Frontend (`frontend/`):** React 18, Vite, and Tailwind CSS interface with quick-reply chips, structured result cards, a permanent deterministic **Emergency & Help Desk** bar, and an AI-outage fallback toggle.
@@ -16,4 +16,4 @@
 3. **Tests:** `backend\.venv\Scripts\python.exe -m pytest backend\tests -v`
 
 ## Authenticated Faculty & Dean Diagnostics
-Click **Faculty & Dean** in the header and unlock with PIN `dean2027` (`FACULTY_DIAGNOSTICS_PIN` in `backend/.env`) to inspect live LangGraph execution traces, trigger Google Sheets 60s synchronization with cache invalidation, and review anonymous query analytics.
+Click **Faculty & Dean** in the header and unlock with the PIN you set as `FACULTY_DIAGNOSTICS_PIN` in `backend/.env` (diagnostics stay locked until you set one) to inspect live LangGraph execution traces, trigger Google Sheets 60s synchronization with cache invalidation, and review anonymous query analytics.

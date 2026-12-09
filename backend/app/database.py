@@ -154,7 +154,7 @@ def init_database() -> None:
 
 def _seed_portal_data(cur: sqlite3.Cursor) -> None:
     ts = "2026-12-08 16:00"
-    portal_src = "colours.adityauniversity.in (Official Portal)"
+    portal_src = "colours.adityauniversity.in (screenshots, 8 Dec 2026)"
     demo_src = "[SAMPLE DEMO DATA] COLOURS 2027 Demonstration Dataset"
 
     # 1. All 19 Exact Venues from colours.adityauniversity.in
@@ -176,9 +176,9 @@ def _seed_portal_data(cur: sqlite3.Cursor) -> None:
         ("VEN-RTB-411", "Ratan Tata Bhavan - Seminar Hall - Room: 411", "Ratan Tata Bhavan (Fourth Floor)", "Seminar Hall Room 411, Ratan Tata Bhavan", "https://maps.google.com/?q=Aditya+University+Surampalem", "Confirmed", ts, portal_src, "Creo Committee", 0),
         ("VEN-RB-101", "Ramanujan Bhavan - First Floor - Room: 101", "Ramanujan Bhavan (First Floor)", "Room 101, First Floor, Ramanujan Bhavan", "https://maps.google.com/?q=Aditya+University+Surampalem", "Confirmed", ts, portal_src, "Creo Committee", 0),
         ("VEN-RB-111", "Ramanujan Bhavan - First Floor - Room: 111", "Ramanujan Bhavan (First Floor)", "Room 111, First Floor, Ramanujan Bhavan", "https://maps.google.com/?q=Aditya+University+Surampalem", "Confirmed", ts, portal_src, "Creo Committee", 0),
-        ("VEN-RTB-213", "Ratan Tata Bhavan - Second Floor - Room: 213", "Ratan Tata Bhavan (Second Floor)", "Room 213, Second Floor, Ratan Tata Bhavan", "https://maps.google.com/?q=Aditya+University+Surampalem", "Confirmed", ts, portal_src, "Creo Committee", 0),
         ("VEN-FETE", "Central Fete Avenue", "Fete & Bazaar Zone", "[SAMPLE DEMO DATA] Main Fete Avenue & Food Plaza", "https://maps.google.com/?q=Aditya+University+Surampalem", "Confirmed", ts, demo_src, "Fete Committee", 1),
     ]
+    venues = [(v[0], v[1], v[2], "Landmark not yet provided", "") + v[5:] if v[9] == 0 else (v[0], v[1], v[2], v[3], "") + v[5:] for v in venues]
     cur.executemany("INSERT INTO venues VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", venues)
 
     # 2. All 32 Official Events from colours.adityauniversity.in + 1 Pending draft for exclusion verification
@@ -219,11 +219,16 @@ def _seed_portal_data(cur: sqlite3.Cursor) -> None:
         ("EVT-29", "Dumb Charades", "Creo", "Team non-verbal acting and movie/word guessing challenge.", "Foster quick thinking and team synergy.", "Team of 2-4 members.", "Valid college ID mandatory.", "Team", "Team (2-4)", "₹400/-", "VEN-RTB-411", "Confirmed", ts, portal_src, "Dr. B Srinivas", 0),
         ("EVT-30", "Treasure Hunt", "Creo", "Campus-wide clue solving and mystery trail.", "Encourage teamwork and analytical clue hunting.", "Team of 3-4 members.", "Valid college ID mandatory.", "Team", "Team (3-4)", "₹500/-", "VEN-RB-101", "Confirmed", ts, portal_src, "Dr. B Srinivas", 0),
         ("EVT-31", "Mehandi", "Creo", "Intricate henna/mehandi design competition.", "Celebrate traditional hand art.", "Solo entry.", "Valid college ID mandatory.", "Solo", "Solo", "₹200/-", "VEN-RB-111", "Confirmed", ts, portal_src, "Dr. B Srinivas", 0),
-        ("EVT-32", "Movie Making", "Creo", "Short film and movie making showcase.", "Encourage student filmmaking and storytelling.", "Team of 1-3 members.", "Valid college ID mandatory.", "Team", "Team (1-3)", "₹500/-", "VEN-RTB-213", "Confirmed", ts, portal_src, "Dr. B Srinivas", 0),
+        ("EVT-32", "Movie Making", "Creo", "Short film and movie making showcase.", "Encourage student filmmaking and storytelling.", "Team of 1-3 members.", "Valid college ID mandatory.", "Team", "Team (1-3)", "₹500/-", "VEN-RTB-210", "Confirmed", ts, portal_src, "Dr. B Srinivas", 0),
 
         # Unconfirmed Draft Event (Must be excluded from all public queries)
         ("EVT-999", "Unconfirmed Drone Light Show", "Creo", "Tentative evening show awaiting final clearance.", "Draft", "Draft", "Pending", "Solo", "Solo", "TBD", "VEN-KLB", "Pending", ts, demo_src, "Draft User", 1),
     ]
+    extra = {"EVT-11": " Distances: 100m, 200m, 400m, 800m, 1500m and 5km Marathon.",
+             "EVT-12": " Relays: 4x100m and 4x400m.",
+             "EVT-13": " Long, High and Triple Jump, Shotput and Discus Throw."}
+    unpublished = "Not published yet. Check the event page on the official website."
+    events = [e[:3] + (f"{e[1]} ({e[2]}), {e[8]}." + extra.get(e[0], ""), unpublished, unpublished, unpublished) + e[7:] if e[15] == 0 else e for e in events]
     cur.executemany("INSERT INTO events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", events)
 
     # 3. Sample Demo Schedules (Clearly labeled [SAMPLE DEMO DATA] until exact clock slots are published on website)
@@ -239,12 +244,25 @@ def _seed_portal_data(cur: sqlite3.Cursor) -> None:
     cur.executemany("INSERT INTO schedules VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", schedules)
 
     # 4. Static Fete Stall Directory ([SAMPLE DEMO DATA] aligned with Fete categories on website)
-    stalls = [
-        ("STL-01", "Stall 1", "Godavari Spice Kitchen (Cuisine)", "Food", "Chicken Biryani, Veg Pulao, Paneer Tikka, Sweet Corn", "Central Fete Avenue", "[SAMPLE DEMO DATA] Near Main Administrative Arch", "Confirmed", ts, demo_src, "Fete Coordinator", 1),
-        ("STL-02", "Stall 12", "Cool Mist & Mocktails (Cuisine)", "Beverages", "Fresh Lime Soda, Cold Coffee, Mango Lassi, Rose Milk", "Central Fete Avenue", "[SAMPLE DEMO DATA] Opposite Ratan Tata Bhavan", "Confirmed", ts, demo_src, "Fete Coordinator", 1),
-        ("STL-03", "Stall 25", "Pixel Arena VR & Fiesta", "Entertainment", "VR Headset Demo, Ring Toss, Carnival Fun Games", "Central Fete Avenue", "[SAMPLE DEMO DATA] Near Tower Ground Entrance", "Confirmed", ts, demo_src, "Fete Coordinator", 1),
-        ("STL-04", "Stall 42", "Chaat & Dosa Junction (Cuisine)", "Food", "Masala Dosa, Pani Puri, Samosa Chaat, Idli Vada", "Central Fete Avenue", "[SAMPLE DEMO DATA] Near KLB Ground Gate", "Confirmed", ts, demo_src, "Fete Coordinator", 1),
+    # 150 SAMPLE stalls. Biryani and ice cream numbers follow the project owner's example.
+    biryani, ice_cream = {3, 42, 63, 88, 121}, {2, 58, 66}
+    others = [
+        ("Tiffins", "Food", "Dosa, Idli, Vada"), ("Chaat", "Food", "Pani Puri, Samosa Chaat"),
+        ("Chinese", "Food", "Noodles, Fried Rice, Manchurian"), ("Juice", "Beverages", "Fresh Juices, Lime Soda"),
+        ("Coffee", "Beverages", "Cold Coffee, Tea, Milkshakes"), ("Games", "Entertainment", "Ring Toss, Carnival Games"),
+        ("VR", "Entertainment", "VR Headset Games"), ("Handicrafts", "Bazaar", "Handicrafts, Keychains"),
+        ("Fashion", "Bazaar", "Jewellery, Accessories, T-shirts"),
     ]
+    stalls = []
+    for n in range(1, 151):
+        if n in biryani:
+            kind, cat, items = "Biryani", "Food", "Chicken Biryani, Veg Biryani"
+        elif n in ice_cream:
+            kind, cat, items = "Ice Cream", "Food", "Ice Cream, Kulfi"
+        else:
+            kind, cat, items = others[n % len(others)]
+        stalls.append((f"STL-{n:03d}", f"Stall {n}", f"Sample {kind} Stall", cat, items, "Fete zone (sample)",
+                       "Exact spot not yet provided", "Confirmed", ts, demo_src, "Sample data", 1))
     cur.executemany("INSERT INTO stalls VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", stalls)
 
     # 5. Registration Records for all 32 Events (Fees & Participation synced from colours.adityauniversity.in)
@@ -254,9 +272,9 @@ def _seed_portal_data(cur: sqlite3.Cursor) -> None:
         registrations.append((
             f"REG-{idx:02d}",
             eid,
-            f"Visit https://colours.adityauniversity.in/, select '{ename}', complete team/solo details, and pay the official registration fee ({fee}).",
-            f"Valid Physical College ID Card | Participation Mode: {ptype} ({tsize}) | Registration Fee: {fee}",
-            "Check live slot availability on colours.adityauniversity.in",
+            f"Open https://colours.adityauniversity.in/, choose '{ename}' and follow the registration steps.",
+            f"Participation: {tsize} | Fee: {fee}",
+            "Not published yet",
             fee,
             "https://colours.adityauniversity.in/",
             "Confirmed",
@@ -270,7 +288,7 @@ def _seed_portal_data(cur: sqlite3.Cursor) -> None:
     # 6. Confirmed FAQs
     faqs = [
         ("FAQ-01", "What are the dates and venue for COLOURS 2027?", "COLOURS 2027 is hosted at Aditya University, Surampalem on January 7–9, 2027 across four arenas: Culturals, Sports & Games, Creo Events, and Fete.", "General", "Confirmed", ts, portal_src, "Organizing Committee", 0),
-        ("FAQ-02", "What are the rules for physical college ID and entry?", "Every participant and visitor must carry a valid physical college ID card for entry and venue verification.", "Rules", "Confirmed", ts, portal_src, "Organizing Committee", 0),
+        ("FAQ-02", "What is there at the Fete?", "Multi-cuisine food stalls, carnival and fun games, youth flea market, live band and DJ, open mic and VR.", "Fete", "Confirmed", ts, portal_src, "Organizing Committee", 0),
         ("FAQ-03", "Who are the Faculty Coordinators for the four arenas?", "Culturals: Dr. N Ram Babu (8473917384) | Sports & Games: Dr. N Ravi (9912393905) | Creo Events: Dr. B Srinivas (9866732745) | Fete: Mr. J D Venkatesh (7036266661).", "Contacts", "Confirmed", ts, portal_src, "Organizing Committee", 0),
         ("FAQ-04", "Can CHROMA submit my registration or collect fees?", "No. CHROMA 2027 is strictly read-only. Please register and pay fees directly on https://colours.adityauniversity.in/.", "Registration", "Confirmed", ts, portal_src, "Organizing Committee", 0),
     ]
@@ -282,12 +300,12 @@ def _seed_portal_data(cur: sqlite3.Cursor) -> None:
         ("EMG-02", "Sports & Games Arena Coordinator — Dr. N Ravi", "Sports Venues (KLB Ground, BPD Ground, Tower Ground, CV Raman Bhavan & Boys Hostel)", "9912393905", "Festival Hours", "Confirmed", ts, portal_src, 0),
         ("EMG-03", "Creo Arena Coordinator — Dr. B Srinivas", "Creo Venues (Ratan Tata, K L Rao, Ramanujan Bhavans, School of Pharmacy & Tower Ground)", "9866732745", "Festival Hours", "Confirmed", ts, portal_src, 0),
         ("EMG-04", "Fete Arena Coordinator — Mr. J D Venkatesh", "Fete, Cuisine, Bazaar & Entertainment Zones", "7036266661", "Festival Hours", "Confirmed", ts, portal_src, 0),
-        ("EMG-05", "Central Help Desk & Lost and Found", "[SAMPLE DEMO DATA] Main Administrative Arch Information Booth", "colours@adityauniversity.in", "08:00 AM - 10:00 PM", "Confirmed", ts, demo_src, 1),
-        ("EMG-06", "Campus Medical & Security Control Room", "[SAMPLE DEMO DATA] Aditya University Health Centre & Main Gate Security", "colours@adityauniversity.in", "24x7", "Confirmed", ts, demo_src, 1),
+        ("EMG-05", "Medical / First Aid", "Location awaiting confirmation", "Number awaiting confirmation", "To be confirmed", "Confirmed", ts, demo_src, 1),
+        ("EMG-06", "Security and Lost and Found", "Location awaiting confirmation", "Number awaiting confirmation", "To be confirmed", "Confirmed", ts, demo_src, 1),
     ]
     cur.executemany("INSERT INTO help_contacts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", contacts)
 
     cur.execute(
         "INSERT INTO sync_logs (timestamp, source_name, imported_count, rejected_count, status, details) VALUES (?, ?, ?, ?, ?, ?)",
-        (ts, "colours.adityauniversity.in Portal Sync + Demo Schedules", 32, 1, "Success", "Loaded 32 confirmed portal events, 19 venues, exact fees, and 4 Arena Faculty Coordinators; excluded 1 Pending draft."),
+        (ts, "colours.adityauniversity.in Portal Sync + Demo Schedules", 32, 1, "Success", "Loaded 32 events and fees typed from website screenshots; sample schedules and stalls, and 4 Arena Faculty Coordinators; excluded 1 Pending draft."),
     )

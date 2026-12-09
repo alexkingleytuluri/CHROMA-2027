@@ -6,6 +6,8 @@ BACKEND_ROOT = Path(__file__).resolve().parents[1]
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
+from app.config import settings
+settings.faculty_diagnostics_pin = "test-pin"
 from app.main import app
 from app.agent import run_chroma_agent
 from app.cache import query_cache
@@ -22,7 +24,7 @@ def test_faculty_endpoint_requires_pin():
     wrong_pin = client.get("/api/faculty/analytics", headers={"X-Faculty-Pin": "wrong"})
     assert wrong_pin.status_code == 401
 
-    valid = client.get("/api/faculty/analytics", headers={"X-Faculty-Pin": "dean2027"})
+    valid = client.get("/api/faculty/analytics", headers={"X-Faculty-Pin": "test-pin"})
     assert valid.status_code == 200
     assert "metrics" in valid.json()
 

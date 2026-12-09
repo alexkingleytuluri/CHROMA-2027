@@ -78,7 +78,7 @@ def test_registration_read_only_guidance():
 
 
 def test_faq_and_emergency_contacts():
-    faq = search_faqs("college ID")
+    faq = search_faqs("flea market")
     assert faq["found"] is True
     contacts = get_emergency_contacts()
     assert contacts["found"] is True

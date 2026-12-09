@@ -1,4 +1,4 @@
-﻿import hashlib
+import hashlib
 import math
 import re
 from typing import Any
@@ -125,7 +125,10 @@ def search_rag_documents(query: str, top_k: int = 3) -> dict[str, Any]:
     res = collection.query(query_texts=[query], n_results=min(top_k, collection.count()))
     hits = []
     for doc, meta, dist in zip(res["documents"][0], res["metadatas"][0], res["distances"][0]):
-        if dist < 1.38:
+        skip = {"what", "is", "are", "the", "a", "an", "for", "of", "to", "in", "on", "and", "can", "i", "there", "do", "does",
+                "when", "where", "how", "colours", "2027", "event", "events", "this", "my", "will", "be"}
+        shared = (set(re.findall(r"\w+", query.lower())) - skip) & set(re.findall(r"\w+", doc.lower()))
+        if dist < 1.38 and shared:
             hits.append({
                 "content": doc,
                 "source": meta.get("source", "Approved Document"),
