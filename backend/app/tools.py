@@ -190,6 +190,9 @@ def _time_to_minutes(hhmm: str) -> int:
 
 def check_event_clashes(event_a: str, event_b: str) -> dict[str, Any]:
     """Tool 4: Multi-event read-only clash checker."""
+    if event_a and event_b and event_a.strip().lower() == event_b.strip().lower():
+        return {"tool": "check_event_clashes", "status": "incomplete_data", "has_clash": None, "event_a": None, "event_b": None,
+                "message": "Those are the same event. Please give two different events."}
     if not event_a or not event_b:
         return {"tool": "check_event_clashes", "status": "incomplete_data", "has_clash": None, "event_a": None, "event_b": None,
                 "message": "I could not identify two events from the festival list. Please give both exact event names."}

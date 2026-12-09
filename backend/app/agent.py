@@ -88,6 +88,9 @@ def _deterministic_intent_parser(message: str, known_events: list[str]) -> tuple
     msg = _normalize_dates(msg)
     low = msg.lower()
 
+    if re.search(r"\b\d{10}\b", low) or re.search(r"\bmy (phone|mobile|email|e-mail|number|address|aadhaar|name is)\b", low):
+        return "smalltalk", {"kind": "privacy"}
+
     short = len(low.split()) <= 6 and not _has(low, TOPIC_WORDS) and not _matched_events(low, known_events)
     if short and re.search(GREETING, low):
         return "smalltalk", {"kind": "greeting"}
@@ -124,7 +127,7 @@ def _deterministic_intent_parser(message: str, known_events: list[str]) -> tuple
             if ev not in matched_events:
                 matched_events.append(ev)
 
-    if _has(low, ["emergency", "first aid", "medical", "doctor", "ambulance", "security", "lost", "help desk", "coordinator", "phone number", "contact"]):
+    if _has(low, ["emergency", "first aid", "medical", "doctor", "ambulance", "security", "lost", "help desk", "coordinator"]) or (_has(low, ["contact", "phone number"]) and not _has(low, ["my"])):
         return "emergency_help", {}
 
     if _has(low, ["overlap", "clash", "same time"]) or (len(matched_events) >= 2 and _has(low, ["both", "participate"])):
@@ -206,6 +209,7 @@ def node_execute_tool(state: AgentState) -> AgentState:
             "greeting": "Hello! I can help with COLOURS 2027 events, fees, venues, stalls and contacts. What would you like to know?",
             "thanks": "You're welcome. Enjoy COLOURS 2027!",
             "about": "I'm CHROMA, a read-only guide to COLOURS 2027. Try: 'sports events', 'fee for chess', 'where can I get biryani?'",
+            "privacy": "I don't store personal details, so please don't share them here. Use the Register button to continue on the official website.",
             "which_event": "Which event do you mean? For example: 'register for Chess'.",
         }
         return {**state, "tool_used": "none", "retrieval_source": "none", "tool_output": {"found": True, "reply": replies[params["kind"]]}, "card_type": "none", "trace": traces}
@@ -439,6 +443,7 @@ def run_chroma_agent(user_message: str, simulate_llm_failure: bool = False, cont
                      history: list[dict[str, str]] | None = None) -> ChatResponse:
     t0 = time.perf_counter()
     history = history or []
+    user_message = re.sub(r"\bcolou?rs\b", "COLOURS", user_message, flags=re.IGNORECASE)
     known = _get_confirmed_event_names()
     user_message = _apply_context(user_message, context_event, known)
     mentioned = _matched_events(user_message, known)
@@ -465,8 +470,9 @@ def run_chroma_agent(user_message: str, simulate_llm_failure: bool = False, cont
             trace=["Resilience Guardrail: AI provider failure simulated -> Served static fallback cards."],
         )
 
-    intent_by_rules, _ = _deterministic_intent_parser(user_message, known)
-    if not simulate_llm_failure and intent_by_rules != "emergency_help":
+    intent_by_rules, rule_params = _deterministic_intent_parser(user_message, known)
+    skip_ai = intent_by_rules == "emergency_help" or rule_params.get("kind") == "privacy"
+    if not simulate_llm_failure and not skip_ai:
         ai = run_brain(user_message, history)
         if ai:
             latency = round((time.perf_counter() - t0) * 1000, 2)

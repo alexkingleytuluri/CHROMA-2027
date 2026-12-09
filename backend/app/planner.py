@@ -62,6 +62,8 @@ def plan_fest(group_size: int, interests: list[str], budget: Optional[int] = Non
         limit = f" within your ₹{budget} budget" if budget else ""
         message = (f"Here is a plan for {group_size} with no time overlaps{limit}. Estimated total: ₹{total}. "
                    "Timings are samples, and fees assume solo fees are per person and team fees per team.")
+        if any(p["entrants"] < group_size for p in picked):
+            message += " Some team events take fewer people than your group, so the others can join another event."
     else:
         message = "I couldn't fit any event to that group, interest and budget. Try a higher budget or another interest."
     return {"found": bool(picked), "results": picked, "total": total, "message": message}

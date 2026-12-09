@@ -86,3 +86,18 @@ def test_answers_do_not_repeat_the_cards():
 def test_bare_rules_question():
     assert "Chess" in run_chroma_agent("what are the rules?", context_event="Chess").answer
     assert run_chroma_agent("What are the rules for this event?").intent == "smalltalk"
+
+
+def test_personal_details_are_not_answered_with_contacts():
+    r = run_chroma_agent("My phone number is 9999999999, save it")
+    assert r.intent == "smalltalk" and "don't store" in r.answer and r.cards == []
+
+
+def test_medical_phone_number_still_reaches_help_desk():
+    assert run_chroma_agent("Medical room phone number").intent == "emergency_help"
+
+
+def test_colors_spelling_and_same_event_clash():
+    assert run_chroma_agent("COLORS 2027 dates").cards
+    from app.tools import check_event_clashes
+    assert "same event" in check_event_clashes("Chess", "chess")["message"]

@@ -38,6 +38,7 @@ export default function ChatWidget({ simulateOutage, onNewTrace, onClose }) {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const lastRef = useRef(null);
+  const busyRef = useRef(false);
   const contextRef = useRef(null);
 
   // Show the start of the newest message, so long answers are read from the top
@@ -47,7 +48,8 @@ export default function ChatWidget({ simulateOutage, onNewTrace, onClose }) {
 
   const handleSend = async (textToSend) => {
     const trimmed = (textToSend || '').trim();
-    if (!trimmed || loading) return;
+    if (!trimmed || busyRef.current) return;
+    busyRef.current = true;
 
     const userMsg = {
       id: `u-${Date.now()}`,
@@ -78,6 +80,7 @@ export default function ChatWidget({ simulateOutage, onNewTrace, onClose }) {
         trace: response.trace,
       });
     }
+    busyRef.current = false;
     setLoading(false);
   };
 
