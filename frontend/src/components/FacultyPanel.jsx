@@ -59,19 +59,19 @@ export default function FacultyPanel({ isOpen, onClose, sessionTraces }) {
     }
   };
 
-  const handleSync = async (useDemoPayload = false) => {
+  const handleSync = async (useDemoPayload = false, workbook = false) => {
     setSyncing(true);
     setSyncMessage(null);
     const res = await triggerFacultySheetSync(verifiedPin, {
-      csv_url: useDemoPayload ? '' : csvUrl,
-      target_table: useDemoPayload ? 'events' : targetTable,
+      csv_url: useDemoPayload || workbook ? '' : csvUrl,
+      target_table: workbook ? 'workbook' : useDemoPayload ? 'events' : targetTable,
       demo_csv_payload: useDemoPayload ? SAMPLE_SHEET_UPDATE_CSV : '',
     });
     setSyncing(false);
     if (res.ok) {
       setSyncMessage({
         ok: true,
-        text: `Synced ${res.imported_count} Confirmed row(s), excluded ${res.rejected_count} Pending row(s), and invalidated ${res.invalidated_cache_entries} cached queries.`,
+        text: `Synced ${res.imported_count} Confirmed row(s), unpublished ${res.unpublished_count ?? 0}, rejected ${res.rejected_count}. ${(res.problems || []).join(' / ')}`,
       });
     } else {
       setSyncMessage({
@@ -134,6 +134,14 @@ export default function FacultyPanel({ isOpen, onClose, sessionTraces }) {
                   <RefreshCw className="w-4 h-4" />
                   <span>Google Sheets 60s Sync & Cache Invalidation (Scenario 9)</span>
                 </div>
+                <button
+                  type="button"
+                  disabled={syncing}
+                  onClick={() => handleSync(false, true)}
+                  className="px-3 py-1 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition"
+                >
+                  {syncing ? 'Syncing...' : 'Sync Google Sheet now'}
+                </button>
                 <button
                   type="button"
                   disabled={syncing}

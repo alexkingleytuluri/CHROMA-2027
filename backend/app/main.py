@@ -13,9 +13,9 @@ from app.config import settings
 from app.database import init_database, get_connection
 from app.models import ChatRequest, ChatResponse
 from app.rag import rebuild_rag_index
+from app.workbook_sync import periodic_sync_worker, sync_workbook
 from app.sheets_sync import (
     SYNC_STATE,
-    periodic_sync_worker,
     sync_csv_text_to_table,
     sync_from_google_sheet_url,
 )
@@ -202,7 +202,7 @@ def faculty_analytics(_: str = Depends(verify_faculty_pin)):
         },
         "intent_breakdown": [dict(r) for r in intent_rows],
         "unanswered_questions": [dict(r) for r in unanswered_rows],
-        "sync_state": SYNC_STATE,
+        "sync_state": {**SYNC_STATE, "google_sheet_configured": bool(settings.google_sheet_id.strip())},
         "sync_logs": [dict(r) for r in sync_rows],
     }
 
@@ -219,6 +219,12 @@ async def faculty_sync_now(payload: SheetSyncRequest, _: str = Depends(verify_fa
             return res
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
+
+    if payload.target_table == "workbook":
+        sheet = settings.google_sheet_id.strip() or payload.csv_url.strip()
+        if not sheet:
+            return {"ok": False, "error": "GOOGLE_SHEET_ID is not set in backend/.env."}
+        return await sync_workbook(sheet)
 
     if payload.csv_url.strip():
         return await sync_from_google_sheet_url(payload.csv_url, payload.target_table)

@@ -17,3 +17,12 @@
 
 ## Authenticated Faculty & Dean Diagnostics
 Click **Faculty & Dean** in the header and unlock with the PIN you set as `FACULTY_DIAGNOSTICS_PIN` in `backend/.env` (diagnostics stay locked until you set one) to inspect live LangGraph execution traces, trigger Google Sheets 60s synchronization with cache invalidation, and review anonymous query analytics.
+## Faculty Google Sheet (live updates)
+
+1. Create the sheet from the current data: `cd backend`, then `.venv\Scripts\python.exe make_faculty_workbook.py` (needs `pip install openpyxl`). Upload the `.xlsx` to Google Drive and open it with Google Sheets.
+2. Share it: faculty as **Editors**, and "Anyone with the link" as **Viewer** (the server reads it without a login, so keep personal data out of the sheet).
+3. Copy the sheet ID (the long text between `/d/` and `/edit` in its address) into `backend/.env` as `GOOGLE_SHEET_ID=...`, then restart the backend.
+4. The backend syncs about every 60 seconds. Only rows with Status `Confirmed` go live; `Pending` and deleted rows are hidden. A row with a mistake keeps its previous version, and the Faculty panel lists the problem. If Google is unreachable, the last good data stays live.
+5. Faculty panel -> "Sync Google Sheet now" syncs immediately.
+
+For production, replace the public-view link with a Google service account.

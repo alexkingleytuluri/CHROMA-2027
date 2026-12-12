@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     faculty_diagnostics_pin: str = ""
     sync_interval_seconds: int = 60
     google_sheet_events_csv_url: str = ""
+    google_sheet_id: str = ""
 
     model_config = SettingsConfigDict(
         env_file=str(BACKEND_DIR / ".env"),
