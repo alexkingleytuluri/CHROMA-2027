@@ -5,6 +5,7 @@ import {
   ExternalLink,
   Lock,
 } from 'lucide-react';
+import RobotLauncher from './components/RobotLauncher';
 import ChatWidget from './components/ChatWidget';
 import EmergencyBar from './components/EmergencyBar';
 import FacultyPanel from './components/FacultyPanel';
@@ -101,11 +102,7 @@ export default function App() {
       <div className={`${chatOpen ? 'flex' : 'hidden'} fixed z-50 inset-0 sm:inset-auto sm:right-5 sm:bottom-5 sm:w-[400px] sm:h-[min(640px,calc(100vh-40px))] flex-col`}>
         <ChatWidget simulateOutage={simulateOutage} onNewTrace={handleNewTrace} onClose={() => setChatOpen(false)} />
       </div>
-      {!chatOpen && (
-        <button type="button" onClick={() => setChatOpen(true)} className="fixed z-50 right-5 bottom-5 rounded-full px-5 py-4 text-sm font-bold text-white shadow-xl bg-gradient-to-r from-indigo-700 via-purple-700 to-fuchsia-600">
-          Ask CHROMA
-        </button>
-      )}
+      {!chatOpen && <RobotLauncher onOpen={() => setChatOpen(true)} />}
 
       <footer className="border-t border-slate-200 bg-white py-3 px-4 text-center text-[11px] text-slate-500">
         CHROMA 2027 Prototype · Intelligent Digital Companion for COLOURS 2027 (Aditya University)
