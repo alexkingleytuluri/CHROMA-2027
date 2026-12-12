@@ -103,10 +103,6 @@ export default function App() {
         <ChatWidget simulateOutage={simulateOutage} onNewTrace={handleNewTrace} onClose={() => setChatOpen(false)} />
       </div>
       {!chatOpen && <RobotLauncher onOpen={() => setChatOpen(true)} />}
-
-      <footer className="border-t border-slate-200 bg-white py-3 px-4 text-center text-[11px] text-slate-500">
-        CHROMA 2027 Prototype · Intelligent Digital Companion for COLOURS 2027 (Aditya University)
-      </footer>
     </div>
   );
 }
