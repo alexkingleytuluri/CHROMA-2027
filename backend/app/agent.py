@@ -439,6 +439,19 @@ def _build_graph():
 CHROMA_GRAPH = _build_graph()
 
 
+def _is_planner_reply(history: list[dict[str, str]], message: str) -> bool:
+    """True only when the visitor is answering the planner's question (group size, interests, budget)."""
+    if len(history) < 2 or not history[-1].get("text", "").startswith("Happy to plan"):
+        return False
+    low = message.lower()
+    size, interests, budget = parse_plan_request(re.sub(r"^\s*(\d{1,2})\s*[,;-]?\s*(?!\d)", r"\1 of us, ", low))
+    if size is not None or budget is not None:
+        return True
+    words = low.split()
+    asks_something = "?" in low or _has(low, ["event", "events", "show", "what", "which", "where", "when", "who", "how", "stall", "stalls"])
+    return bool(interests) and len(words) <= 5 and not asks_something
+
+
 def run_chroma_agent(user_message: str, simulate_llm_failure: bool = False, context_event: str | None = None,
                      history: list[dict[str, str]] | None = None) -> ChatResponse:
     t0 = time.perf_counter()
@@ -472,7 +485,7 @@ def run_chroma_agent(user_message: str, simulate_llm_failure: bool = False, cont
 
     intent_by_rules, rule_params = _deterministic_intent_parser(user_message, known)
     # The planner conversation is deterministic: instant, and its totals always match the cards
-    answering_planner = len(history) >= 2 and history[-1].get("text", "").startswith("Happy to plan")
+    answering_planner = _is_planner_reply(history, user_message)
     skip_ai = (intent_by_rules in ("emergency_help", "plan_fest") or rule_params.get("kind") == "privacy"
                or answering_planner)
     if not simulate_llm_failure and not skip_ai:
@@ -488,7 +501,7 @@ def run_chroma_agent(user_message: str, simulate_llm_failure: bool = False, cont
             )
 
     # Without AI: join a reply to the planner's question with the original request
-    if len(history) >= 2 and history[-1].get("text", "").startswith("Happy to plan"):
+    if answering_planner:
         reply = re.sub(r"^\s*(\d{1,2})\s*[,;-]?\s*(?!\d)", r"\1 of us, ", user_message)  # "4, sports" -> "4 of us, sports"
         user_message = f"plan: {history[-2].get('text', '')} {reply}"
 

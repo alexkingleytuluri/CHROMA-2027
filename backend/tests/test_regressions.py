@@ -132,3 +132,19 @@ def test_two_events_in_one_question_get_a_clash_check():
     r = run_chroma_agent("Chess and Kabaddi on Day 2")
     assert r.intent == "check_clashes"
     assert run_chroma_agent("Chess and Kabaddi fee").intent != "check_clashes"
+
+
+def test_other_questions_after_plan_my_fest_are_answered_normally():
+    first = run_chroma_agent("Plan my fest")
+    history = [{"role": "user", "text": "Plan my fest"}, {"role": "assistant", "text": first.answer}]
+    for question, intent in [
+        ("What sports events are available?", "search_events"),
+        ("Show me Culturals events", "search_events"),
+        ("biryani stall", "search_stalls"),
+        ("Do Spot Photography and Running overlap on Day 1?", "check_clashes"),
+        ("Show me events scheduled on January 8.", "get_event_schedule"),
+    ]:
+        assert run_chroma_agent(question, history=history).intent == intent, question
+    # ...while real planning replies still continue the plan
+    for reply in ["4, sports", "just me", "dance and games", "3 of us budget 1000"]:
+        assert run_chroma_agent(reply, history=history).intent == "plan_fest", reply
