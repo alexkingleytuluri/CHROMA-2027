@@ -97,3 +97,30 @@ def test_planner_conversation_never_calls_the_ai(monkeypatch):
     second = run_chroma_agent("4, sports", history=history)
     assert second.card_type == "plan" and second.cards
     assert "three events" not in second.answer
+
+
+def test_budget_ranges_and_wordings():
+    assert parse_plan_request("group of 6 and budget is between 2500 to 3000") == (6, [], 3000)
+    assert parse_plan_request("we are 3, dance, under 1200") == (3, ["dance"], 1200)
+    assert parse_plan_request("4 of us, sports, budget of 1500")[2] == 1500
+
+
+def test_planner_only_asks_for_what_is_missing_and_keeps_the_budget():
+    def say(text, history):
+        r = run_chroma_agent(text, history=history)
+        return r, history + [{"role": "user", "text": text}, {"role": "assistant", "text": r.answer}]
+
+    r, h = say("Plan my fest", [])
+    r, h = say("group of 6 and budget is between 2500 to 3000", h)
+    assert "Got it: 6 of you" in r.answer and "3000" in r.answer
+    r, h = say("dance", h)
+    assert r.card_type == "plan" and r.cards
+    assert "within your ₹3000 budget" in r.answer
+    total = int(r.answer.split("Estimated total: ₹")[1].split(".")[0])
+    assert total <= 3000
+
+
+def test_bare_size_and_interest_reply_is_a_plan_even_without_context():
+    r = run_chroma_agent("4, games")
+    assert r.intent == "plan_fest" and r.card_type == "plan"
+    assert run_chroma_agent("2 sports events please").intent != "plan_fest"

@@ -76,10 +76,21 @@ def parse_plan_request(text: str) -> tuple[Optional[int], list[str], Optional[in
         size = int(m.group(1)) + 1
     elif m := re.search(r"\b(\d{1,2}) (?:of us|friends|people|members|students)|\b(?:we are|we're|group of|team of) (\d{1,2})\b", low):
         size = int(m.group(1) or m.group(2))
+    elif m := re.match(r"^\s*(\d{1,2})\s*,", low):  # a bare reply such as "4, games"
+        size = int(m.group(1))
     elif re.search(r"\b(just me|only me|alone|solo|myself)\b", low):
         size = 1
     interests = [name for name, keys in INTERESTS.items() if re.search(rf"\b{name}\b", low) or any(re.search(rf"\b{k}\b", low) for k in keys)]
     interests += [alias for word, alias in {"sport": "sports", "singing": "music", "game": "games", "arts": "art"}.items()
                   if re.search(rf"\b{word}\b", low) and alias not in interests]
-    money = re.search(r"(?:₹|\brs\.?|\binr|\bbudget(?: of| is)?)\s*(\d{3,5})|\b(\d{3,5})\s*(?:rupees|rs\b|budget)", low)
-    return size, interests, int(money.group(1) or money.group(2)) if money else None
+    budget = None
+    spend_words = re.search(r"\bbudget\b|\bbetween\b|\bunder\b|\bwithin\b|₹|\brs\b|\brupees\b|\binr\b", low)
+    if span := re.search(r"(\d{3,5})\s*(?:to|and|-|–)\s*(\d{3,5})", low):
+        if spend_words:
+            budget = max(int(span.group(1)), int(span.group(2)))  # "between 2500 to 3000" -> up to 3000
+    if budget is None:
+        money = re.search(
+            r"(?:₹|\brs\.?|\binr|\bbudget(?:\s*(?:of|is|around|about|up to|upto|under|within|max|maximum|only))*|\b(?:under|within|upto|up to))\s*(?:₹|rs\.?)?\s*(\d{3,5})"
+            r"|\b(\d{3,5})\s*(?:rupees|rs\b|budget)", low)
+        budget = int(money.group(1) or money.group(2)) if money else None
+    return size, interests, budget

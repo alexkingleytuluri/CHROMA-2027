@@ -217,7 +217,13 @@ def node_execute_tool(state: AgentState) -> AgentState:
     if intent == "plan_fest":
         size, interests, budget = parse_plan_request(params["text"])
         if size is None or not interests:
-            question = "Happy to plan it! How many of you are there, what do you enjoy (dance, music, sports, art, games), and any budget?"
+            limit = f", budget up to ₹{budget}" if budget else ""
+            if size is not None:
+                question = f"Happy to plan it! Got it: {size} of you{limit}. What do you enjoy (dance, music, sports, art, games)?"
+            elif interests:
+                question = f"Happy to plan it! Nice choice. How many of you are there{', and any budget' if not budget else ''}?"
+            else:
+                question = "Happy to plan it! How many of you are there, what do you enjoy (dance, music, sports, art, games), and any budget?"
             return {**state, "tool_used": "none", "tool_output": {"found": True, "reply": question}, "card_type": "none", "trace": traces}
         out = plan_fest(size, interests, budget)
         traces.append(f"Tool Executed: plan_fest({size}, {interests}, {budget}) -> {len(out['results'])} event(s).")
@@ -503,7 +509,11 @@ def run_chroma_agent(user_message: str, simulate_llm_failure: bool = False, cont
     # Without AI: join a reply to the planner's question with the original request
     if answering_planner:
         reply = re.sub(r"^\s*(\d{1,2})\s*[,;-]?\s*(?!\d)", r"\1 of us, ", user_message)  # "4, sports" -> "4 of us, sports"
-        user_message = f"plan: {history[-2].get('text', '')} {reply}"
+        earlier, i = [], len(history) - 1  # every earlier answer in this planning chat
+        while i >= 1 and history[i].get("text", "").startswith("Happy to plan"):
+            earlier.insert(0, history[i - 1].get("text", ""))
+            i -= 2
+        user_message = f"plan: {' '.join(earlier)} {reply}"
 
     cached_resp = query_cache.get(user_message)
     if cached_resp is not None:
