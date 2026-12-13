@@ -71,3 +71,29 @@ def test_event_name_from_nowhere_is_rejected():
 def test_event_name_asked_by_visitor_is_allowed():
     res = run_brain("tell me about chess", [], FakeModel(AIMessage(content="Chess is a solo event.")))
     assert res and "Chess" in res["answer"]
+
+
+def test_model_only_gets_slim_data():
+    from app.brain import _plain, _slim
+    from app.tools import search_events
+
+    out = search_events(category="Sports")
+    slim = str(_slim(out))
+    assert "Not published yet" not in slim and "updated_by" not in slim and "source" not in slim
+    assert "Running" in slim  # the facts it needs are still there
+    assert _plain("**Total** ₹2,700\n* one\n- two") == "Total ₹2,700\none\ntwo"
+
+
+def test_planner_conversation_never_calls_the_ai(monkeypatch):
+    import app.agent as agent
+
+    def boom(*a, **k):
+        raise AssertionError("AI must not be used for the planner conversation")
+
+    monkeypatch.setattr(agent, "run_brain", boom)
+    first = run_chroma_agent("Plan my fest")
+    assert first.answer.startswith("Happy to plan")
+    history = [{"role": "user", "text": "Plan my fest"}, {"role": "assistant", "text": first.answer}]
+    second = run_chroma_agent("4, sports", history=history)
+    assert second.card_type == "plan" and second.cards
+    assert "three events" not in second.answer

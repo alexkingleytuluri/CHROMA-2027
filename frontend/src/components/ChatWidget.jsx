@@ -166,7 +166,7 @@ export default function ChatWidget({ simulateOutage, onNewTrace, onClose, extern
       </div>
 
       <div className="bg-slate-50 border-b border-slate-200 px-4 py-3">
-        <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1 [scrollbar-width:thin]">
+        <div className="flex flex-nowrap gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {QUICK_REPLIES.map((item) => {
             const Icon = item.icon;
             return (

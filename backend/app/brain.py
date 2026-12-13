@@ -53,6 +53,7 @@ Rules:
 - If someone wants to participate but you don't know the group size or interests, ask in one short question.
 - Cards with details appear under your reply, so write one or two short sentences. Do not list event names, times or stall numbers yourself, and do not describe what the cards contain.
 - Schedules and stalls are sample data; say so when you mention them.
+- Plain text only: no asterisks, no markdown, no bullet lists.
 - Understand typos, casual wording and Telugu-English mixing, and reply in simple English."""
 
 
@@ -64,8 +65,43 @@ def _cards(name: str, out: dict[str, Any]) -> list[dict[str, Any]]:
     return out.get("results", [])[:8 if name == "search_stalls" else 40]
 
 
+# Fields the model never needs. Sending them wastes tokens, which makes replies slow and
+# quickly uses up the free Groq limit (8,000 tokens per minute). Cards still get the full data.
+_DROP = {"description", "status", "last_updated", "source", "updated_by", "is_sample_data", "venue_id", "event_id",
+         "schedule_id", "reg_id", "faq_id", "map_url", "stall_id", "campus_zone", "participation_type", "retrieved_at"}
+_UNPUBLISHED = {"objectives", "rules", "eligibility"}
+MAX_ITEMS_FOR_MODEL = 10
+
+
+def _slim(value: Any) -> Any:
+    if isinstance(value, dict):
+        out = {}
+        for k, v in value.items():
+            if k in _DROP:
+                continue
+            if k in _UNPUBLISHED and isinstance(v, str) and v.startswith("Not published"):
+                continue
+            if isinstance(v, str) and v.startswith("Landmark not yet"):
+                continue
+            out[k] = _slim(v)
+        return out
+    if isinstance(value, list):
+        items = [_slim(v) for v in value[:MAX_ITEMS_FOR_MODEL]]
+        if len(value) > MAX_ITEMS_FOR_MODEL:
+            items.append({"note": f"{len(value) - MAX_ITEMS_FOR_MODEL} more not shown; all are in the cards"})
+        return items
+    return value
+
+
 def _numbers(text: str) -> set[str]:
     return set(re.findall(r"\d{3,}|\d{1,2}:\d{2}", text.replace(",", "")))
+
+
+def _plain(text: str) -> str:
+    """The chat shows plain text, so drop markdown the model sometimes adds."""
+    text = re.sub(r"\*\*|__|`", "", text)
+    text = re.sub(r"(?m)^\s*[*\-•]\s+", "", text)
+    return text.strip()
 
 
 def _unsupported_event_names(answer: str, evidence: str) -> set[str]:
@@ -89,12 +125,21 @@ def _build_model():
     if not key or key == "your_groq_api_key_here":
         return None
     from langchain_groq import ChatGroq
-    return ChatGroq(api_key=key, model=settings.groq_model, temperature=0.0, timeout=15.0, max_retries=1)
+    # No retries: when Groq is rate limiting, falling back to the rules at once is faster than waiting.
+    # Low reasoning effort keeps replies quick (supported by gpt-oss models on Groq).
+    try:
+        return ChatGroq(api_key=key, model=settings.groq_model, temperature=0.0, timeout=12.0, max_retries=0, reasoning_effort="low")
+    except Exception:
+        return ChatGroq(api_key=key, model=settings.groq_model, temperature=0.0, timeout=12.0, max_retries=0)
 
 
 def run_brain(message: str, history: list[dict[str, str]], model: Any = None) -> Optional[dict[str, Any]]:
     """Returns a reply, or None so the caller falls back to the rule-based agent."""
-    model = model or _build_model()
+    try:
+        model = model or _build_model()
+    except Exception as exc:
+        print(f"AI model could not start, using rules instead: {type(exc).__name__}: {exc}")
+        return None
     if model is None:
         return None
     from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
@@ -123,11 +168,12 @@ def run_brain(message: str, history: list[dict[str, str]], model: Any = None) ->
                     cards, card_type = found, kind
                 used.append(call["name"])
                 trace.append(f"AI chose tool: {call['name']}({call['args']})")
-                data = json.dumps(out, ensure_ascii=False, default=str)[:9000]
-                seen += " " + data
-                evidence += " " + data
+                full = json.dumps(out, ensure_ascii=False, default=str)
+                seen += " " + full[:9000]        # what the guardrail accepts as true
+                evidence += " " + full[:9000]
+                data = json.dumps(_slim(out), ensure_ascii=False, default=str)[:4000]
                 messages.append(ToolMessage(content=data, tool_call_id=call["id"]))
-        answer = str(reply.content).strip()
+        answer = _plain(str(reply.content))
     except Exception as exc:  # rate limit, timeout, bad key or bad tool arguments
         print(f"AI brain unavailable, using rules instead: {type(exc).__name__}: {exc}")
         return None

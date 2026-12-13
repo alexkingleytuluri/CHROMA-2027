@@ -122,3 +122,13 @@ def test_chat_rate_limit_returns_429():
 def test_database_summary_counts_only_confirmed_records():
     counts = TestClient(app).get("/api/database-summary").json()["confirmed_record_counts"]
     assert counts["events"] == 32  # the hidden Pending draft is not counted
+
+
+def test_unrelated_question_is_not_matched_to_a_random_faq():
+    assert not run_chroma_agent("Is there parking?").cards
+
+
+def test_two_events_in_one_question_get_a_clash_check():
+    r = run_chroma_agent("Chess and Kabaddi on Day 2")
+    assert r.intent == "check_clashes"
+    assert run_chroma_agent("Chess and Kabaddi fee").intent != "check_clashes"

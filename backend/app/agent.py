@@ -130,7 +130,7 @@ def _deterministic_intent_parser(message: str, known_events: list[str]) -> tuple
     if _has(low, ["emergency", "first aid", "medical", "doctor", "ambulance", "security", "lost", "help desk", "coordinator"]) or (_has(low, ["contact", "phone number"]) and not _has(low, ["my"])):
         return "emergency_help", {}
 
-    if _has(low, ["overlap", "clash", "same time"]) or (len(matched_events) >= 2 and _has(low, ["both", "participate"])):
+    if _has(low, ["overlap", "clash", "same time"]) or (len(matched_events) >= 2 and (_has(low, ["both", "participate", "and", "with", "or", "then"]) and not _has(low, ["fee", "fees", "cost", "price", "where", "venue", "location", "rules", "event", "events", "competition", "competitions"]))):
         ordered = sorted(matched_events, key=lambda e: low.find(e.split("(")[0].strip().lower()))
         return "check_clashes", {"event_a": ordered[0] if ordered else None, "event_b": ordered[1] if len(ordered) > 1 else None}
 
@@ -471,7 +471,10 @@ def run_chroma_agent(user_message: str, simulate_llm_failure: bool = False, cont
         )
 
     intent_by_rules, rule_params = _deterministic_intent_parser(user_message, known)
-    skip_ai = intent_by_rules == "emergency_help" or rule_params.get("kind") == "privacy"
+    # The planner conversation is deterministic: instant, and its totals always match the cards
+    answering_planner = len(history) >= 2 and history[-1].get("text", "").startswith("Happy to plan")
+    skip_ai = (intent_by_rules in ("emergency_help", "plan_fest") or rule_params.get("kind") == "privacy"
+               or answering_planner)
     if not simulate_llm_failure and not skip_ai:
         ai = run_brain(user_message, history)
         if ai:
@@ -486,7 +489,8 @@ def run_chroma_agent(user_message: str, simulate_llm_failure: bool = False, cont
 
     # Without AI: join a reply to the planner's question with the original request
     if len(history) >= 2 and history[-1].get("text", "").startswith("Happy to plan"):
-        user_message = f"plan: {history[-2].get('text', '')} {user_message}"
+        reply = re.sub(r"^\s*(\d{1,2})\s*[,;-]?\s*(?!\d)", r"\1 of us, ", user_message)  # "4, sports" -> "4 of us, sports"
+        user_message = f"plan: {history[-2].get('text', '')} {reply}"
 
     cached_resp = query_cache.get(user_message)
     if cached_resp is not None:

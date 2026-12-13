@@ -126,7 +126,8 @@ def search_rag_documents(query: str, top_k: int = 3) -> dict[str, Any]:
     hits = []
     for doc, meta, dist in zip(res["documents"][0], res["metadatas"][0], res["distances"][0]):
         skip = {"what", "is", "are", "the", "a", "an", "for", "of", "to", "in", "on", "and", "can", "i", "there", "do", "does",
-                "when", "where", "how", "colours", "2027", "event", "events", "this", "my", "will", "be"}
+                "when", "where", "how", "colours", "2027", "event", "events", "this", "my", "will", "be",
+                "who", "which", "why", "any", "have", "has", "it", "its", "you", "your", "we", "our", "with", "if", "so", "some", "that", "please"}
         shared = (set(re.findall(r"\w+", query.lower())) - skip) & set(re.findall(r"\w+", doc.lower()))
         if dist < 1.38 and shared:
             hits.append({

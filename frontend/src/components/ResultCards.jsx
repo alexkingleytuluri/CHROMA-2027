@@ -31,7 +31,7 @@ function RegisterButton({ name }) {
       target="_blank"
       rel="noreferrer"
       aria-label={`Register for ${name}`}
-      className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 transition"
+      className="flex-1 flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg text-xs font-semibold whitespace-nowrap bg-indigo-600 text-white hover:bg-indigo-700 transition"
     >
       Register <ExternalLink className="w-3.5 h-3.5" />
     </a>
@@ -46,12 +46,12 @@ function PlanButton({ card }) {
       type="button"
       onClick={() => (saved ? removeFromPlan(card.event_name) : addToPlan(card))}
       aria-pressed={saved}
-      className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border transition ${
+      className={`flex-1 flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg text-xs font-semibold whitespace-nowrap border transition ${
         saved ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-white border-indigo-300 text-indigo-700 hover:bg-indigo-50'
       }`}
     >
       {saved ? <CalendarCheck className="w-3.5 h-3.5" /> : <CalendarPlus className="w-3.5 h-3.5" />}
-      {saved ? 'In My Plan' : 'Add to My Plan'}
+      {saved ? 'In My Plan' : 'Add to Plan'}
     </button>
   );
 }
