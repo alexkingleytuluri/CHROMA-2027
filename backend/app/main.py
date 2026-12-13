@@ -3,7 +3,9 @@ import time
 from contextlib import asynccontextmanager
 from typing import Optional
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from collections import defaultdict, deque
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -85,7 +87,7 @@ def health_check():
 def database_summary():
     conn = get_connection()
     tables = ["events", "venues", "schedules", "stalls", "registration", "faqs", "help_contacts"]
-    counts = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in tables}
+    counts = {t: conn.execute(f"SELECT COUNT(*) FROM {t} WHERE status = 'Confirmed'").fetchone()[0] for t in tables}
     last_sync = conn.execute("SELECT * FROM sync_logs ORDER BY id DESC LIMIT 1").fetchone()
     conn.close()
     return {
@@ -94,7 +96,25 @@ def database_summary():
     }
 
 
-@app.post("/api/chat", response_model=ChatResponse)
+_CHAT_HITS: dict[str, deque] = defaultdict(deque)
+
+
+def enforce_chat_rate_limit(request: Request) -> None:
+    """Simple sliding-window limit per visitor address (one minute)."""
+    limit = settings.chat_rate_limit_per_minute
+    if limit <= 0:
+        return
+    who = request.client.host if request.client else "unknown"
+    now = time.time()
+    hits = _CHAT_HITS[who]
+    while hits and now - hits[0] > 60:
+        hits.popleft()
+    if len(hits) >= limit:
+        raise HTTPException(status_code=429, detail="Too many messages. Please wait a moment and try again.")
+    hits.append(now)
+
+
+@app.post("/api/chat", response_model=ChatResponse, dependencies=[Depends(enforce_chat_rate_limit)])
 def chat_endpoint(payload: ChatRequest):
     return run_chroma_agent(
         user_message=payload.message,

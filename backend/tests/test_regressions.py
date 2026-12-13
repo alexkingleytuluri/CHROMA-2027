@@ -101,3 +101,24 @@ def test_colors_spelling_and_same_event_clash():
     assert run_chroma_agent("COLORS 2027 dates").cards
     from app.tools import check_event_clashes
     assert "same event" in check_event_clashes("Chess", "chess")["message"]
+
+
+def test_chat_rate_limit_returns_429():
+    from app.config import settings
+    from app.main import _CHAT_HITS
+
+    old = settings.chat_rate_limit_per_minute
+    settings.chat_rate_limit_per_minute = 3
+    _CHAT_HITS.clear()
+    try:
+        client = TestClient(app)
+        codes = [client.post("/api/chat", json={"message": "hello"}).status_code for _ in range(4)]
+        assert codes == [200, 200, 200, 429]
+    finally:
+        settings.chat_rate_limit_per_minute = old
+        _CHAT_HITS.clear()
+
+
+def test_database_summary_counts_only_confirmed_records():
+    counts = TestClient(app).get("/api/database-summary").json()["confirmed_record_counts"]
+    assert counts["events"] == 32  # the hidden Pending draft is not counted

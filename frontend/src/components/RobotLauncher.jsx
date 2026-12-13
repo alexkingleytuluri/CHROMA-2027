@@ -158,8 +158,6 @@ export default function RobotLauncher({ onOpen }) {
         [data-happy="1"] .rb-eyes-open { display: none; }
         [data-happy="1"] .rb-eyes-happy { display: inline; }
 
-        
-        }
       `}</style>
 
       {bubbleVisible && (

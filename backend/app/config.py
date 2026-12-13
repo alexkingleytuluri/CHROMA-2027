@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     sync_interval_seconds: int = 60
     google_sheet_events_csv_url: str = ""
     google_sheet_id: str = ""
+    chat_rate_limit_per_minute: int = 30  # per visitor address; protects the free AI quota
 
     model_config = SettingsConfigDict(
         env_file=str(BACKEND_DIR / ".env"),

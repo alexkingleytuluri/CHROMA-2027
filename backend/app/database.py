@@ -298,7 +298,7 @@ def _seed_portal_data(cur: sqlite3.Cursor) -> None:
         ("FAQ-01", "What are the dates and venue for COLOURS 2027?", "COLOURS 2027 is hosted at Aditya University, Surampalem on January 7–9, 2027 across four arenas: Culturals, Sports & Games, Creo Events, and Fete.", "General", "Confirmed", ts, portal_src, "Organizing Committee", 0),
         ("FAQ-02", "What is there at the Fete?", "Multi-cuisine food stalls, carnival and fun games, youth flea market, live band and DJ, open mic and VR.", "Fete", "Confirmed", ts, portal_src, "Organizing Committee", 0),
         ("FAQ-03", "Who are the Faculty Coordinators for the four arenas?", "Culturals: Dr. N Ram Babu (8473917384) | Sports & Games: Dr. N Ravi (9912393905) | Creo Events: Dr. B Srinivas (9866732745) | Fete: Mr. J D Venkatesh (7036266661).", "Contacts", "Confirmed", ts, portal_src, "Organizing Committee", 0),
-        ("FAQ-04", "Can CHROMA submit my registration or collect fees?", "No. CHROMA 2027 is strictly read-only. Please register and pay fees directly on https://colours.adityauniversity.in/.", "Registration", "Confirmed", ts, portal_src, "Organizing Committee", 0),
+        ("FAQ-04", "Can CHROMA submit my registration or collect fees?", "No. CHROMA 2027 is strictly read-only. Please use the official website https://colours.adityauniversity.in/ for registration and fee details.", "Registration", "Confirmed", ts, portal_src, "Organizing Committee", 0),
     ]
     cur.executemany("INSERT INTO faqs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", faqs)
 

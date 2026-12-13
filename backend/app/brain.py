@@ -4,6 +4,7 @@ import re
 from typing import Any, Optional
 
 from app.config import settings
+from app.database import get_connection
 from app.planner import plan_fest
 from app.rag import search_rag_documents
 from app.tools import (check_event_clashes, find_venue, get_event_schedule, get_registration_info,
@@ -67,6 +68,22 @@ def _numbers(text: str) -> set[str]:
     return set(re.findall(r"\d{3,}|\d{1,2}:\d{2}", text.replace(",", "")))
 
 
+def _unsupported_event_names(answer: str, evidence: str) -> set[str]:
+    """Event names the AI wrote that neither the visitor, the history nor a tool result mentioned."""
+    conn = get_connection()
+    try:
+        names = [r[0] for r in conn.execute("SELECT event_name FROM events WHERE status = 'Confirmed'")]
+    finally:
+        conn.close()
+    low_answer, low_evidence = answer.lower(), evidence.lower()
+    bad = set()
+    for name in names:
+        n = name.lower()
+        if re.search(rf"(?<!\w){re.escape(n)}(?!\w)", low_answer) and n not in low_evidence:
+            bad.add(name)
+    return bad
+
+
 def _build_model():
     key = settings.groq_api_key.strip()
     if not key or key == "your_groq_api_key_here":
@@ -89,6 +106,7 @@ def run_brain(message: str, history: list[dict[str, str]], model: Any = None) ->
     messages.append(HumanMessage(content=message))
 
     seen = " ".join([SYSTEM, message] + [t.get("text", "") for t in history])
+    evidence = " ".join([message] + [t.get("text", "") for t in history])
     used, card_type, cards, trace = [], "none", [], []
     try:
         bound = model.bind_tools(TOOL_SPECS)
@@ -107,6 +125,7 @@ def run_brain(message: str, history: list[dict[str, str]], model: Any = None) ->
                 trace.append(f"AI chose tool: {call['name']}({call['args']})")
                 data = json.dumps(out, ensure_ascii=False, default=str)[:9000]
                 seen += " " + data
+                evidence += " " + data
                 messages.append(ToolMessage(content=data, tool_call_id=call["id"]))
         answer = str(reply.content).strip()
     except Exception as exc:  # rate limit, timeout, bad key or bad tool arguments
@@ -115,6 +134,9 @@ def run_brain(message: str, history: list[dict[str, str]], model: Any = None) ->
 
     # Guardrail: reject numbers (fees, rooms, phones, times) that no tool returned
     unsupported = _numbers(answer) - _numbers(seen)
+    if answer and not unsupported:
+        # ...and event names that came from nowhere
+        unsupported = _unsupported_event_names(answer, evidence)
     if not answer or unsupported:
         print(f"AI reply rejected, using rules instead: {unsupported or 'empty reply'}")
         return None

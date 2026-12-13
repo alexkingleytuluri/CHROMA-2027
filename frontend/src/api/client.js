@@ -18,6 +18,21 @@ export async function sendChatMessage(message, simulateLlmFailure = false, conte
     });
     clearTimeout(timeoutId);
 
+    if (res.status === 429) {
+      return {
+        answer: 'You are sending messages very quickly. Please wait a few seconds and try again.',
+        intent: 'rate_limited',
+        tool_used: 'none',
+        retrieval_source: 'none',
+        card_type: 'none',
+        cards: [],
+        sources: [],
+        is_verified_answer: true,
+        is_fallback: false,
+        latency_ms: 0,
+        trace: ['Rate limit reached for this visitor'],
+      };
+    }
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);
     }
@@ -112,5 +127,14 @@ export async function triggerFacultySheetSync(pin, payload) {
     return data;
   } catch (err) {
     return { ok: false, error: err.message };
+  }
+}
+export async function fetchDatabaseSummary() {
+  try {
+    const res = await fetch(`${API_BASE}/api/database-summary`);
+    if (!res.ok) return null;
+    return (await res.json()).confirmed_record_counts || null;
+  } catch {
+    return null;
   }
 }

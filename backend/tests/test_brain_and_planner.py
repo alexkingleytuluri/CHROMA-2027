@@ -61,3 +61,13 @@ def test_planning_conversation_without_ai():
 
 def test_cool_drinks_without_ai():
     assert run_chroma_agent("Cool drinks").card_type == "stall"
+
+
+def test_event_name_from_nowhere_is_rejected():
+    # The visitor and the tools never mentioned Chess, so the AI must not either
+    assert run_brain("what is on January 8?", [], FakeModel(AIMessage(content="Chess and Kabaddi are on that day."))) is None
+
+
+def test_event_name_asked_by_visitor_is_allowed():
+    res = run_brain("tell me about chess", [], FakeModel(AIMessage(content="Chess is a solo event.")))
+    assert res and "Chess" in res["answer"]
